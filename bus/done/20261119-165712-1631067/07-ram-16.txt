@@ -1,0 +1,24 @@
+# sudo -n dmidecode -t 16
+
+# dmidecode 3.5
+Getting SMBIOS data from sysfs.
+SMBIOS 2.7 present.
+
+Handle 0x002F, DMI type 16, 23 bytes
+Physical Memory Array
+	Location: System Board Or Motherboard
+	Use: System Memory
+	Error Correction Type: Multi-bit ECC
+	Maximum Capacity: 768 GB
+	Error Information Handle: Not Provided
+	Number Of Devices: 12
+
+Handle 0x0049, DMI type 16, 23 bytes
+Physical Memory Array
+	Location: System Board Or Motherboard
+	Use: System Memory
+	Error Correction Type: Multi-bit ECC
+	Maximum Capacity: 768 GB
+	Error Information Handle: Not Provided
+	Number Of Devices: 12
+

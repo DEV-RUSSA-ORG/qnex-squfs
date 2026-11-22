@@ -1,0 +1,9 @@
+Filesystem                         Size  Used Avail Use% Mounted on
+/dev/mapper/ubuntu--vg-ubuntu--lv   98G   38G   56G  40% /
+/dev/sdf1                          111G   56K  105G   1% /mnt/recovery
+/dev/sdb                           7.3T  166G  7.2T   3% /mnt/array
+/dev/md127                         5.5T  112G  5.4T   3% /mnt/backup
+/dev/sde                           1.9T   36G  1.8T   2% /mnt/os_backup
+               total        used        free      shared  buff/cache   available
+Mem:           251Gi       6.9Gi       209Gi       7.5Mi        36Gi       244Gi
+Swap:          8.0Gi          0B       8.0Gi

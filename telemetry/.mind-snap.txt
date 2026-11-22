@@ -1,0 +1,10 @@
+load=13.27 14.03 14.26
+fds=0
+shm=3
+sockets=12
+procs=499
+gpu=78, 100 %, 14845 MiB, 81.99 W
+smart=SMART overall-health self-assessment test result: PASSED
+blk=loop0  32.5M ;loop1  55.5M ;loop2     4K ;
+kerr=0
+svc_failed=0

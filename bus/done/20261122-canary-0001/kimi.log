@@ -1,0 +1,3 @@
+kimi version 2.6.3
+error: failed to run prompt: provider.api_error: Insufficient Balance (request_id: 8b39eca1-96d8-4fe8-bb3e-dfc398749e31)
+See log: /swarm/logs/kimi-code.log

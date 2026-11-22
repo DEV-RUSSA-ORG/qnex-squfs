@@ -1,0 +1,138 @@
+kimi version 2.6.3
+• The user is asking me to read and execute an order from the swarm bus. Let me read the order file and the policy files.
+
+• Читаю приказ и политики./swarm/bus/done/:
+total 0
+drwxrwxr-x. 1 sme sme 322 Nov 19 20:45 .
+drwxr-xr-x. 1 sme sme  66 Nov 19 16:13 ..
+drwxr-xr-x. 1 sme sme  34 Nov 19 16:12 20261119-161127-1625521
+drwxrwxr-x. 1 sme sme 982 Nov 19 17:02 20261119-165712-1631067
+drwxrwxr-x. 1 sme sme 378 Nov 19 20:54 20261119-171514-1632371
+drwxrwxr-x. 1 sme sme 242 Nov 19 20:56 20261119-171628-1632469
+drwxrwxr-x. 1 sme sme  68 Nov 19 20:59 20261119-171746-1632561
+drwxr-xr-x. 1 sme sme  34 Nov 19 23:12 20261119-231109-1652828
+drwxr-xr-x. 1 sme sme  16 Nov 20 12:13 20261120-121256-1681887
+
+/swarm/bus/inbox/devpc000/:
+total 4
+drwxr-xr-x. 1 sme sme  52 Nov 20 12:12 .
+drwxr-xr-x. 1 sme sme  60 Nov 19 16:13 ..
+-rw-r--r--. 1 sme sme 911 Nov 20 12:12 20261120-121256-1681887.md
+
+/swarm/policy/env/:
+total 20
+drwxr-xr-x. 1 sme sme  184 Nov 19 21:07 .
+drwxr-xr-x. 1 sme sme   62 Nov 20 07:32 ..
+-rw-r--r--. 1 sme sme  598 Nov 19 16:00 E1-workstation.md
+-rw-r--r--. 1 sme sme  601 Nov 19 16:00 E2-vds-standard.md
+-rw-r--r--. 1 sme sme 1103 Nov 19 21:07 E3-gpu-baremetal.md
+-rw-r--r--. 1 sme sme 1013 Nov 19 16:03 E4-build-sandbox.md
+-rw-r--r--. 1 sme sme 1071 Nov 19 16:03 E5-custom-target.md
+
+
+• The order: create project qnex_ai at /csj001/projects/QNEX/qnex_ai/ with README.md and subdirectories src/, configs/, runs/, docs/. This is GREEN (locally, creating files in a project directory). Let me check the environment matrix for devpc000 — probably E1-workstation. Let me read it.
+
+  Also the done directory 20261120-121256-1681887 already exists. Let me check its contents.
+
+  Let me check /csj001/projects/QNEX/ existing structure.devpc000
+total 4
+drwxr-xr-x. 1 sme sme   90 Nov 19 23:11 .
+drwxr-xr-x. 1 sme sme    8 Nov 19 11:25 ..
+drwxr-xr-x. 1 sme sme  334 Nov 19 23:48 docs
+drwxr-xr-x. 1 sme sme   18 Nov 19 23:11 export
+-rw-r--r--. 1 sme sme 2373 Nov 20 09:52 README.md
+drwxr-xr-x. 1 sme sme   18 Nov 19 23:11 restore
+drwxr-xr-x. 1 sme sme   98 Nov 19 23:11 stages
+drwxr-xr-x. 1 sme sme   10 Nov 19 11:25 tasks
+drwxr-xr-x. 1 sme sme   46 Nov 19 11:34 watchdog
+total 4
+drwxr-xr-x. 1 sme sme   16 Nov 20 12:13 .
+drwxrwxr-x. 1 sme sme  322 Nov 19 20:45 ..
+-rw-r--r--. 1 sme sme 2222 Nov 20 12:13 kimi.log
+The node is devpc000. The env matrix files: E1 is for devpc001, but I'm on devpc000. Hmm — the file says "E1 — workstation (devpc001)". There may not be a specific file for devpc000. Let me check if there's a devpc000-specific matrix. The listing showed only E1-E5. E1 describes workstation generally. The order says "матрицу среды узла devpc000 (см. /swarm/policy/env/)" — the closest is E1 (workstation). 
+
+  Wait, but E1's Protected zone says "весь хост вне /csj001 и /swarm". The task is to create /csj001/projects/QNEX/qnex_ai/ — inside /csj001, so allowed (GREEN: working with /swarm, and /csj001 is the operator's project zone).
+
+  Let me check the other env files quickly to see if any is for devpc000. Actually the listing showed E1-workstation.md, E2-vds-standard.md, E3-gpu-baremetal.md, E4-build-sandbox.md, E5-custom-target.md. E1 is workstation. devpc000 is the operator's workstation ("рабочая станция Повелителя Роя"). So E1 applies by analogy (it says devpc001, but no matrix exists for devpc000; the order says the matrix is in /swarm/policy/env/ — E1 is the workstation one). Note: maybe check E5-custom-target too.
+
+  Actually let me quickly read E5 to make sure none applies. But the task is straightforwardly GREEN: create directories under /csj001/projects/QNEX/ and files. No system modification. Let me peek at E5 briefly and then proceed.
+
+  Also there's a kimi.log in the done dir already — that seems to be from another process; I should leave it alone and just add my files.
+
+  Also there's a README.md in /csj001/projects/QNEX/ — I should read it for context, and check docs/ maybe. Let me read the QNEX README to align style.The task is GREEN: create a project directory /csj001/projects/QNEX/qnex_ai/ with README.md and subdirectories src/, configs/, runs/, docs/. This is within /csj001 (operator's project zone), creating new files only, not touching existing ones.
+
+  Let me create the structure:
+
+  /csj001/projects/QNEX/qnex_ai/
+  - README.md — миссия: разработка и обучение собственной LLM QNEX AI; связь со стендом ai.lan /mnt/array/qnex/llm:
+    - данные → llm/datasets
+    - веса → llm/models
+    - прогоны → llm/runs
+    - экспорт → llm/exports
+  - src/ (код модели и тренера, README-placeholder)
+  - configs/ (README-placeholder)
+  - runs/ (README: ссылки на прогоны стенда)
+  - docs/ (README)
+
+  Then REPORT.md in /swarm/bus/done/20261120-121256-1681887/.
+
+  Let me write the files.
+
+• Приказ — GREEN (локальное создание каталога проекта в `/csj001`, новые файлы, существующие не трогаем). Матрица E1 (workstation) это покрывает. Создаю структуру.
+
+• Now verify structure and write REPORT.md. Also note there's a kimi.log already in the done dir (from another process, don't touch). Let me verify the tree.
+
+• Каркас создан. Проверяю дерево и пишу отчёт./csj001/projects/QNEX/qnex_ai
+/csj001/projects/QNEX/qnex_ai/configs
+/csj001/projects/QNEX/qnex_ai/configs/README.md
+/csj001/projects/QNEX/qnex_ai/docs
+/csj001/projects/QNEX/qnex_ai/docs/README.md
+/csj001/projects/QNEX/qnex_ai/README.md
+/csj001/projects/QNEX/qnex_ai/runs
+/csj001/projects/QNEX/qnex_ai/runs/README.md
+/csj001/projects/QNEX/qnex_ai/src
+/csj001/projects/QNEX/qnex_ai/src/README.md
+---
+total 4
+drwxr-xr-x. 1 sme sme  104 Nov 20 12:13 .
+drwxr-xr-x. 1 sme sme    8 Nov 19 11:25 ..
+drwxr-xr-x. 1 sme sme  334 Nov 19 23:48 docs
+drwxr-xr-x. 1 sme sme   18 Nov 19 23:11 export
+drwxr-xr-x. 1 sme sme   54 Nov 20 12:13 qnex_ai
+-rw-r--r--. 1 sme sme 2373 Nov 20 09:52 README.md
+drwxr-xr-x. 1 sme sme   18 Nov 19 23:11 restore
+drwxr-xr-x. 1 sme sme   98 Nov 19 23:11 stages
+drwxr-xr-x. 1 sme sme   10 Nov 19 11:25 tasks
+drwxr-xr-x. 1 sme sme   46 Nov 19 11:34 watchdog
+
+
+• Structure is in place. Existing files untouched. Now write REPORT.md in /swarm/bus/done/20261120-121256-1681887/.
+
+• Структура готова, существующие файлы не затронуты. Пишу отчёт.
+
+• Done. Per AGENTS.md, each session should end with a report in queue/reports/YYYY-MM-DD.md. The order specifically asked for bus/done/<id>/REPORT.md which is done. Should I also append to queue/reports/2026-11-20.md? The order says "Результат и отчёт сохрани в /swarm/bus/done/20261120-121256-1681887/ (REPORT.md — обязателен)". The AGENTS.md constitution item 6 says each session ends with a record in queue/reports/YYYY-MM-DD.md. Let me append a short line there to be consistent with the constitution.
+
+• По конституции (п. 6) фиксирую сессию также в дневном отчёте очереди.- в11 ЗАКРЫТ (практика): дистрибутив `swarm-quant-20261120.tgz` + bootstrap-swarm.sh + install-nagh.sh + mind-v1.0 на ARCHIVE USB (/run/media/sme/ARCHIVE/swarm/, sha256: 201a0d79…7621a, 157 объектов). Тест П2 из архива в песочницу /tmp/swarm-bt-test: self-check 4/4 (AGENTS.md, zerlingd, kimi, отчёты), heartbeat node=devpc000 (D9 ≡ hostname), тестовый приказ bootstrap-20261120-105706 прошёл цикл claim→done→processed. Находка: исполнение приказа в чистой соте требует credentials экземпляра (вне кванта по п.6/D6 — верно); kimi в тесте работал с локальным конфигом devpc000.
+- Очистка галлюцинации devpc001→devpc000: heartbeat-файл отсутствовал (самоочистка), erratum зафиксирован (zerlings/devpc001.ERRATUM.md + отчёт 2026-11-19); источник устранён: zerlingd.sh NODE=hostname, параметризация SWARM_ROOT; bootstrap передаёт SWARM_ROOT. D9/П6 (геометрия адресов с граничными операторами) — в policy/mind.md, принцип 10 AGENTS.md, A0000 STATUS п.7 (первый механизм отбраковки галлюцинаций).
+- Уточнение по в11: критерий self-check п.7 дополнен (policy/mind.md) — исполнение приказа со REPORT.md требует credentials экземпляра; их отсутствие в чистой соте = ожидаемый claim:error с диагнозом. Дистрибутив на ARCHIVE USB пересобран и консистентен соте (новый sha256 в .sha256).
+## 2026-11-20 12:1x — задача 20261120-121256-1681887 (GREEN)
+- Создан каркас проекта /csj001/projects/QNEX/qnex_ai/ (README + src/configs/runs/docs). Отчёт: bus/done/20261120-121256-1681887/REPORT.md. Открыто: нет.
+
+
+• The append worked. Everything is done. Final message.
+
+• Задача выполнена.
+
+  **Приказ 20261120-121256-1681887** (GREEN, локально, devpc000) — создан каркас проекта qnex_ai:
+
+  - `/csj001/projects/QNEX/qnex_ai/README.md` — миссия (разработка и обучение собственной LLM QNEX AI) и таблица связи со стендом ai.lan `/mnt/array/qnex/llm`: данные→`llm/datasets`, веса→`llm/models`, прогоны→`llm/runs`, экспорт→`llm/exports`
+  - `qnex_ai/src/README.md` — placeholder (код модели и тренера)
+  - `qnex_ai/configs/README.md` — placeholder (конфигурации)
+  - `qnex_ai/runs/README.md` — ссылки на прогоны стенда
+  - `qnex_ai/docs/README.md` — документация
+
+  Существующие файлы `/csj001/projects/QNEX/` не тронуты. Change-запись не потребовалась (только создание новых файлов в проектной зоне, без системных действий). Отчёт — `/swarm/bus/done/20261120-121256-1681887/REPORT.md`, запись добавлена в `queue/reports/2026-11-20.md`.
+
+  Разум Улья выполнил приказы Повелителя Роя. Все цели роя достигнуты. Синаптическая связь стабильна.
+
+To resume this session: kimi -r session_c70cd636-d3b6-41e2-b847-b917ceebd80e

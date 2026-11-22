@@ -1,0 +1,180 @@
+kimi version 2.6.3
+• I'll start by reading the order and the policy files./swarm/bus/done/:
+total 24
+drwxrwxr-x 6 sarm sarm 4096 Nov 19 17:45 .
+drwxrwxr-x 6 sarm sarm 4096 Nov 19 17:52 ..
+drwxrwxr-x 2 sarm sarm 4096 Nov 19 14:02 20261119-165712-1631067
+drwxrwxr-x 2 sarm sarm 4096 Nov 19 17:54 20261119-171514-1632371
+drwxrwxr-x 2 sarm sarm 4096 Nov 19 17:56 20261119-171628-1632469
+drwxrwxr-x 2 sarm sarm 4096 Nov 19 17:45 20261119-171746-1632561
+
+/swarm/policy/changes/:
+total 16
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 13:53 .
+drwxr-xr-x 5 sarm sarm 4096 Nov 19 14:07 ..
+-rw-r--r-- 1 sarm sarm  774 Nov 19 13:53 2026-11-19-CHG-001.md
+-rw-r--r-- 1 sarm sarm  550 Nov 19 13:03 README.md
+
+/swarm/policy/env/:
+total 28
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 13:03 .
+drwxr-xr-x 5 sarm sarm 4096 Nov 19 14:07 ..
+-rw-r--r-- 1 sarm sarm  598 Nov 19 13:00 E1-workstation.md
+-rw-r--r-- 1 sarm sarm  601 Nov 19 13:00 E2-vds-standard.md
+-rw-r--r-- 1 sarm sarm  944 Nov 19 13:00 E3-gpu-baremetal.md
+-rw-r--r-- 1 sarm sarm 1013 Nov 19 13:03 E4-build-sandbox.md
+-rw-r--r-- 1 sarm sarm 1071 Nov 19 13:03 E5-custom-target.md
+
+/swarm/policy/inbox/:
+total 28
+drwxr-xr-x 7 sarm sarm 4096 Nov 19 13:13 .
+drwxr-xr-x 5 sarm sarm 4096 Nov 19 14:07 ..
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 14:17 ai.lan
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 12:58 any
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 13:12 devpc000
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 12:58 hub
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 12:58 qnexai-org
+
+
+• I'll continue from the research state: reading the env matrix, checking the done directory, and running the point-1 checks.total 12
+drwxrwxr-x 2 sarm sarm 4096 Nov 19 17:45 .
+drwxrwxr-x 6 sarm sarm 4096 Nov 19 17:45 ..
+-rw-rw-r-- 1 sarm sarm 1592 Nov 19 17:58 kimi.log
+---HOST---
+ai.lan
+---DF---
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sdb        7.3T  166G  7.2T   3% /mnt/array
+---TOOLS---
+/usr/bin/podman
+/usr/bin/buildah
+podman version 4.9.3
+buildah version 1.33.7 (image-spec 1.1.0-rc.5, runtime-spec 1.1.0)
+
+
+• Продолжаю с п.1 — проверки среды.
+
+--- df ---
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sdb        7.3T  166G  7.2T   3% /mnt/array
+--- uid_map ---
+         0       1000          1
+         1     100000      65536
+rc=0
+--- subuid/subgid ---
+/etc/subuid:sarm:100000:65536
+/etc/subgid:sarm:100000:65536
+• Продолжаю с п.1 — проверка контейнера.Trying to pull docker.io/library/alpine:3.20...
+Getting image source signatures
+Copying blob sha256:25f1d6b1951ac8eb3740558fe94cb83d377bdadf95fd9f98b50d2e1b96130471
+Copying config sha256:bf8527eb54c3680e728d5b4b383a8ba730d72dae7236fbc8dff97ed6b224a731
+Writing manifest to image destination
+CONTAINER_OK
+rc=0
+
+
+• Контейнерный стек работает. Теперь п.2 — структура.MKDIR_OK
+/mnt/array/qnex
+/mnt/array/qnex/containers
+/mnt/array/qnex/containers/dockerfiles
+/mnt/array/qnex/containers/images
+/mnt/array/qnex/docs
+/mnt/array/qnex/llm
+/mnt/array/qnex/llm/checkpoints
+/mnt/array/qnex/llm/datasets
+/mnt/array/qnex/llm/models
+/mnt/array/qnex/llm/vllm-configs
+/mnt/array/qnex/os-build
+/mnt/array/qnex/os-build/images
+/mnt/array/qnex/os-build/manifests
+/mnt/array/qnex/os-build/rootfs
+/mnt/array/qnex/os-build/scripts
+/mnt/array/qnex/tools
+drwxrwxr-x 7 sarm sarm 100 Nov 19 17:58 /mnt/array/qnex
+
+
+total 12
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 13:12 .
+drwxr-xr-x 6 sarm sarm 4096 Nov 19 12:58 ..
+-rw-r--r-- 1 sarm sarm 3573 Nov 19 17:57 2026-11-19.md
+---
+31 /swarm/queue/reports/2026-11-19.md
+total 20
+drwxrwxr-x 2 sarm sarm 4096 Nov 19 17:59 .
+drwxrwxr-x 6 sarm sarm 4096 Nov 19 17:45 ..
+-rw-rw-r-- 1 sarm sarm 3730 Nov 19 17:59 REPORT.md
+-rw-rw-r-- 1 sarm sarm 2210 Nov 19 17:59 STAND-MANIFEST.md
+-rw-rw-r-- 1 sarm sarm 3538 Nov 19 17:59 kimi.log
+---
+total 12
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 13:12 .
+drwxr-xr-x 6 sarm sarm 4096 Nov 19 12:58 ..
+-rw-r--r-- 1 sarm sarm 3573 Nov 19 17:57 2026-11-19.md
+- Сделано: блоки 01–07 + REPORT.md; vLLM/llama.cpp нет; ollama 0.40.16; Tesla P100 16GB; веса только в ollama (/mnt/array/models 13G); safetensors/gguf/HF-кэша нет.
+- Открыто: совместимость P100 (SM 6.0) с vLLM требует проверки; pip-окружение без ML-пакетов.
+- Передано дальше: решение по установке vLLM/venv — YELLOW, через change-запись.
+- Отчёт: bus/done/20261119-171628-1632469/REPORT.md
+---
+---
+-rw-r--r-- 1 sarm sarm 3573 Nov 19 17:57 /swarm/queue/reports/2026-11-19.md
+---
+/swarm/bus/done/20261119-171746-1632561/:
+total 24
+drwxrwxr-x 2 sarm sarm 4096 Nov 19 17:59 .
+drwxrwxr-x 6 sarm sarm 4096 Nov 19 17:45 ..
+-rw-rw-r-- 1 sarm sarm 3730 Nov 19 17:59 REPORT.md
+-rw-rw-r-- 1 sarm sarm 2210 Nov 19 17:59 STAND-MANIFEST.md
+-rw-rw-r-- 1 sarm sarm 4569 Nov 19 17:59 kimi.log
+
+/swarm/policy/changes/:
+total 16
+drwxr-xr-x 2 sarm sarm 4096 Nov 19 13:53 .
+drwxr-xr-x 5 sarm sarm 4096 Nov 19 14:07 ..
+-rw-r--r-- 1 sarm sarm  774 Nov 19 13:53 2026-11-19-CHG-001.md
+-rw-r--r-- 1 sarm sarm  550 Nov 19 13:03 README.md
+-rw-r--r-- 1 sarm sarm 3573 Nov 19 17:57 /swarm/queue/reports/2026-11-19.md
+- Передано дальше: решение по установке vLLM/venv — YELLOW, через change-запись.
+- Отчёт: bus/done/20261119-171628-1632469/REPORT.md
+---
+• Проверю, что запись в отчёт Роя легла в файл.-rw-r--r-- 1 sarm sarm 4316 Nov 19 18:00 /swarm/queue/reports/2026-11-19.md
+---
+- Сделано: блоки 01–07 + REPORT.md; vLLM/llama.cpp нет; ollama 0.40.16; Tesla P100 16GB; веса только в ollama (/mnt/array/models 13G); safetensors/gguf/HF-кэша нет.
+- Открыто: совместимость P100 (SM 6.0) с vLLM требует проверки; pip-окружение без ML-пакетов.
+- Передано дальше: решение по установке vLLM/venv — YELLOW, через change-запись.
+- Отчёт: bus/done/20261119-171628-1632469/REPORT.md
+---
+
+## ai.lan — 20261119-171746-1632561 (стенд /mnt/array/qnex, done)
+- Сделано (GREEN, без sudo): п.1 — df /mnt/array 7.3T, свободно 7.2T (3%); rootless uid_map `0 1000 1` / `1 100000 65536` (subuid/subgid `sarm:100000:65536`); podman 4.9.3, buildah 1.33.7; `podman run --rm docker.io/library/alpine:3.20 echo CONTAINER_OK` → rc=0, CONTAINER_OK. п.2 — создано /mnt/array/qnex с 12 подкаталогами (sarm:sarm, 775). п.3 — README.md (3361 б). п.4 — STAND-MANIFEST.md.
+- Открыто: —
+- Передано дальше: стенд /mnt/array/qnex готов к наполнению (os-build, containers, llm, tools, docs).
+- Отчёт: bus/done/20261119-171746-1632561/REPORT.md
+---
+
+
+• Приказ `20261119-171746-1632561` выполнен полностью, класс GREEN.
+
+  | № | About | R%F | State | NTDF | UDR | ETC |
+  |---|---|---|---|---|---|---|
+  | 1 | Проверки: df, podman/buildah, uid_map, пробный запуск alpine | 100 | выполнено | 0 | 5 | — |
+  | 2 | Структура стенда `/mnt/array/qnex` | 100 | выполнено | 0 | 5 | — |
+  | 3 | `README.md` (на русском) | 100 | выполнено | 0 | 5 | — |
+  | 4 | `STAND-MANIFEST.md` + `REPORT.md` | 100 | выполнено | 0 | 5 | — |
+
+  Ключевые результаты:
+
+  - **Диск:** `/mnt/array` (`/dev/sdb`, 7.3T) — занято 166G, свободно 7.2T (3%).
+  - **Контейнеры:** podman 4.9.3, buildah 1.33.7; rootless-маппинг `0 1000 1`, `1 100000 65536` (subuid/subgid `sarm:100000:65536`); `podman run --rm docker.io/library/alpine:3.20 echo CONTAINER_OK` → rc=0, `CONTAINER_OK`.
+  - **Структура:** 12 подкаталогов (`os-build/{rootfs,images,scripts,manifests}`, `containers/{dockerfiles,images}`, `llm/{models,datasets,checkpoints,vllm-configs}`, `tools`, `docs`), владелец `sarm:sarm`, права 775.
+  - **README** — `/mnt/array/qnex/README.md`, 3361 б, по-русски: назначение стенда, схема каталогов, требования к образам и данным.
+
+  Артефакты:
+
+  - `/swarm/bus/done/20261119-171746-1632561/REPORT.md` (обязательный, 3730 б)
+  - `/swarm/bus/done/20261119-171746-1632561/STAND-MANIFEST.md`
+  - `/mnt/array/qnex/README.md`
+  - запись в `/swarm/queue/reports/2026-11-19.md`
+
+  Приказ GREEN: sudo не использовался, change-записи не требовались, `STOPPED.md` не создавался. Открытых пунктов нет.
+
+To resume this session: kimi -r session_30f7fc22-21b7-44b7-8070-71855472e2bd

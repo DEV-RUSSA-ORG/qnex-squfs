@@ -1,0 +1,9 @@
+id: 20261121-191103-2108911
+node: devpc000
+pid: 2110604
+claimed: 2026-11-21T19:13:09+03:00
+status: done
+finished: 2026-11-21T19:13:15+03:00
+result: bus/done/20261121-191103-2108911/REPORT.md
+note: контрольный пинг (проверка владения); узел сверен с hostname (D9)
+status: done

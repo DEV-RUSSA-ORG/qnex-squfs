@@ -1,0 +1,690 @@
+kimi version 2.6.3
+• Let me start by reading the order file and the policy files.
+
+• Читаю приказ и политики.total 20
+drwxr-xr-x. 1 sme sme  184 Nov 19 21:07 .
+drwxr-xr-x. 1 sme sme   68 Nov 20 23:25 ..
+-rw-r--r--. 1 sme sme  598 Nov 19 16:00 E1-workstation.md
+-rw-r--r--. 1 sme sme  601 Nov 19 16:00 E2-vds-standard.md
+-rw-r--r--. 1 sme sme 1103 Nov 19 21:07 E3-gpu-baremetal.md
+-rw-r--r--. 1 sme sme 1013 Nov 19 16:03 E4-build-sandbox.md
+-rw-r--r--. 1 sme sme 1071 Nov 19 16:03 E5-custom-target.md
+
+
+• The order is: scout patrol part 3 — inventory of /run/media/sme/ARCHIVE/QNEX-ARCHIVE/libqnex (C++ library: src/include/tests/examples). Format as before: composition by types, key documents, dating, dataset candidates, state class. Read-only. Report: bus/done/<id>/REPORT.md.
+
+  This is devpc000 — a workstation, so E1-workstation.md matrix applies. Let me read it.total 3456
+drwxr-xr-x.  6 sme sme 131072 Aug  1 08:01 .
+drwxr-xr-x. 25 sme sme 131072 Nov 20 15:33 ..
+-rwxr-xr-x.  1 sme sme   1447 Aug  1 02:47 bench_reference.txt
+-rwxr-xr-x.  1 sme sme     24 Aug  1 03:10 dump.pcap
+-rwxr-xr-x.  1 sme sme  13368 Aug  1 02:43 example
+-rwxr-xr-x.  1 sme sme   2170 Aug  1 02:40 example.c
+drwxr-xr-x.  2 sme sme 131072 Aug  1 03:10 examples
+-rwxr-xr-x.  1 sme sme   3990 Aug  1 08:01 GEO-TEST.md
+drwxr-xr-x.  2 sme sme 131072 Aug  1 02:40 include
+-rwxr-xr-x.  1 sme sme  17458 Aug  1 07:47 libqnex.a
+-rwxr-xr-x.  1 sme sme  26520 Aug  1 07:47 libqnex.so.1.0.0
+-rwxr-xr-x.  1 sme sme   1602 Aug  1 08:01 Makefile
+-rwxr-xr-x.  1 sme sme  23112 Aug  1 02:54 pipeline
+-rwxr-xr-x.  1 sme sme   5456 Aug  1 02:53 pipeline.c
+-rwxr-xr-x.  1 sme sme   1522 Aug  1 02:53 pipeline_output.txt
+-rwxr-xr-x.  1 sme sme  22320 Aug  1 07:47 qnex_bench
+-rwxr-xr-x.  1 sme sme  31144 Aug  1 07:47 qnex_ext_test
+-rwxr-xr-x.  1 sme sme  31208 Aug  1 08:01 qnex_geo
+-rwxr-xr-x.  1 sme sme  21936 Aug  1 07:47 qnex_test
+-rwxr-xr-x.  1 sme sme  23160 Aug  1 03:10 qstage
+-rwxr-xr-x.  1 sme sme   3940 Aug  1 03:03 qstage.c
+-rwxr-xr-x.  1 sme sme  20651 Aug  1 08:00 README.md
+-rwxr-xr-x.  1 sme sme   4834 Aug  1 03:03 RUN-LIVE.md
+drwxr-xr-x.  2 sme sme 131072 Aug  1 07:47 src
+-rwxr-xr-x.  1 sme sme  17458 Aug  1 07:47 stB4HPUh
+-rwxr-xr-x.  1 sme sme   9308 Aug  1 02:41 styAnkTz
+drwxr-xr-x.  2 sme sme 131072 Aug  1 08:01 tests
+The order is a read-only inventory task — GREEN zone (анализ файлов оператора по его указке). Let me proceed.
+
+  Note: the env matrix says E1 is devpc001 but we're on devpc000 — the order target is devpc000 and we're reading the host /run/media/sme which exists, so we're on the right host. The E1 file may be generic for workstation class. Anyway, the task is read-only inventory.
+
+  Let me create the claim first? The protocol says: захват claim до начала работы. The queue protocol is for queue/{inbox,claims,done,reports} — but this is bus inbox. Let me check the bus README to see the protocol./swarm/bus/claims/:
+20261119-161127-1625521.devpc001
+20261119-171514-1632371.ai.lan
+20261119-171628-1632469.ai.lan
+20261119-171746-1632561.ai.lan
+20261119-231109-1652828.devpc000
+20261120-121256-1681887.devpc000
+20261120-121558-1682123.ai.lan
+20261120-131343-1687679.qnexai.ru
+20261120-230654-1757490.devpc000
+20261121-190240-2101407.devpc000
+20261121-190816-2106020.devpc000
+20261121-191103-2108911.devpc000
+20261121-191718-2114816.devpc000
+
+/swarm/bus/inbox/devpc000/:
+20261121-191718-2114816.md
+20261119-161127-1625521
+20261119-165712-1631067
+20261119-171514-1632371
+20261119-171628-1632469
+20261119-171746-1632561
+20261119-231109-1652828
+20261120-121256-1681887
+20261120-121558-1682123
+20261120-131343-1687679
+20261120-230654-1757490
+The claim file already exists: `20261121-191718-2114816.devpc000`. Good. Let me check its content, then start the inventory.
+
+  Let me check the claim and look at previous scout reports for the "прежний формат" (previous format). The order says "Формат прежний: состав по типам, ключевые документы, датировка, кандидаты в датасеты, класс состояния." Parts 1 and 2 of the scout patrol presumably were earlier tasks. Let me look at done/ for previous parts to match the format.
+
+• Claim на задачу уже создан. Проверю его и посмотрю прежние отчёты обхода для формата.node: devpc000
+pid: 2114855
+claimed_at: 2026-11-21T19:17:47+03:00
+---
+20261119-161127-1625521
+20261119-165712-1631067
+20261119-171514-1632371
+20261119-171628-1632469
+20261119-171746-1632561
+20261119-231109-1652828
+20261120-121256-1681887
+20261120-121558-1682123
+20261120-131343-1687679
+20261120-230654-1757490
+20261121-190240-2101407
+20261121-190816-2106020
+20261121-191103-2108911
+20261121-191718-2114816
+
+
+• done/20261121-191718-2114816 already exists? Wait, it listed in done/. Let me check — it might be an empty dir pre-created, or the task was already done. Let me check. Also let me look at the earlier scout reports (parts 1 and 2) — probably 20261121-190240-2101407, 20261121-190816-2106020, 20261121-191103-2108911. Let me look at one to match format.total 8
+drwxr-xr-x. 1 sme sme   16 Nov 21 19:17 .
+drwxrwxr-x. 1 sme sme  644 Nov 21 19:17 ..
+-rw-r--r--. 1 sme sme 5229 Nov 21 19:18 kimi.log
+---
+/swarm/bus/done/20261121-190240-2101407/:
+kimi.log
+REPORT.md
+
+/swarm/bus/done/20261121-190816-2106020/:
+kimi.log
+REPORT.md
+
+/swarm/bus/done/20261121-191103-2108911/:
+kimi.log
+REPORT.md
+The done/20261121-191718-2114816/ dir exists with a kimi.log — that means a previous attempt (this session? or an earlier instance?) started. The kimi.log timestamp is 19:18, and the claim pid is 2114855 at 19:17:47. This is likely the current session already running (me). Actually the kimi.log in done dir might be from the launcher script that started me. Let me check the log briefly, and read the earlier scout reports for format.kimi version 2.6.3
+• Let me start by reading the order file and the policy files.
+
+• Читаю приказ и политики.total 20
+drwxr-xr-x. 1 sme sme  184 Nov 19 21:07 .
+drwxr-xr-x. 1 sme sme   68 Nov 20 23:25 ..
+-rw-r--r--. 1 sme sme  598 Nov 19 16:00 E1-workstation.md
+-rw-r--r--. 1 sme sme  601 Nov 19 16:00 E2-vds-standard.md
+-rw-r--r--. 1 sme sme 1103 Nov 19 21:07 E3-gpu-baremetal.md
+-rw-r--r--. 1 sme sme 1013 Nov 19 16:03 E4-build-sandbox.md
+-rw-r--r--. 1 sme sme 1071 Nov 19 16:03 E5-custom-target.md
+
+
+• The order is: scout patrol part 3 — inventory of /run/media/sme/ARCHIVE/QNEX-ARCHIVE/libqnex (C++ library: src/include/tests/examples). Format as before: composition by types, key documents, dating, dataset candidates, state class. Read-only. Report: bus/done/<id>/REPORT.md.
+
+  This is devpc000 — a workstation, so E1-workstation.md matrix applies. Let me read it.total 3456
+drwxr-xr-x.  6 sme sme 131072 Aug  1 08:01 .
+drwxr-xr-x. 25 sme sme 131072 Nov 20 15:33 ..
+-rwxr-xr-x.  1 sme sme   1447 Aug  1 02:47 bench_reference.txt
+-rwxr-xr-x.  1 sme sme     24 Aug  1 03:10 dump.pcap
+The current session's kimi.log is the one in done dir — so the launcher already created it (I am the process logging there). Good, I don't need to worry about it; I just need to write REPORT.md.
+
+  Now let me find the "прежний формат" — parts 1 and 2 of the scout patrol (сторожевой обход часть 1 и 2). Those might be earlier reports in done/. Let me search for "сторожевой обход" or "scout" in done reports.
+
+• Текущая сессия уже пишет лог в done/. Теперь найду прежние части обхода для формата отчёта./swarm/bus/done/20261120-121558-1682123/REPORT.md
+/swarm/bus/done/20261121-190240-2101407/REPORT.md
+/swarm/bus/done/20261121-190816-2106020/REPORT.md
+---
+/swarm/bus/done/20261120-230654-1757490/REPORT.md
+/swarm/bus/done/20261121-190240-2101407/REPORT.md
+/swarm/bus/done/20261121-190816-2106020/REPORT.md
+
+
+• Format understood. Now I need to inventory `/run/media/sme/ARCHIVE/QNEX-ARCHIVE/libqnex` — a C++ library with src/include/tests/examples. Read-only.
+
+  Let me start the inventory:
+  1. Composition by file types
+  2. Key documents
+  3. Dating
+  4. Dataset candidates
+  5. State class
+
+  Let me gather data. First, the directory structure:
+
+• Формат ясен. Начинаю инвентаризацию libqnex — только чтение.=== hostname ===
+devpc000
+=== mount ===
+/dev/sda1       479G   61G  418G  13% /run/media/sme/ARCHIVE
+=== files by type ===
+     11 c
+      3 md
+      2 txt
+      2 o
+      1 /styanktz
+      1 /stb4hpuh
+      1 /qstage
+      1 /qnex_test
+      1 /qnex_geo
+      1 /qnex_ext_test
+      1 /qnex_bench
+      1 /pipeline
+      1 pcap
+      1 /makefile
+      1 h
+      1 /example
+      1 a
+      1 0
+=== total ===
+32
+350415	.
+4.7M	.
+=== dirs ===
+.
+./examples
+./include
+./src
+./tests
+
+
+• Interesting — the `sed 's/.*\.//'` on files without extension returns the whole path. Let me do a proper listing with sizes and dates. 32 files total, 4.7M (350415 bytes actual = 342K).
+
+  Let me list all files with details..:
+total 3456
+drwxr-xr-x.  6 sme sme 131072 2026-08-01 08:01 .
+drwxr-xr-x. 25 sme sme 131072 2026-11-20 15:33 ..
+-rwxr-xr-x.  1 sme sme   1447 2026-08-01 02:47 bench_reference.txt
+-rwxr-xr-x.  1 sme sme     24 2026-08-01 03:10 dump.pcap
+-rwxr-xr-x.  1 sme sme  13368 2026-08-01 02:43 example
+-rwxr-xr-x.  1 sme sme   2170 2026-08-01 02:40 example.c
+drwxr-xr-x.  2 sme sme 131072 2026-08-01 03:10 examples
+-rwxr-xr-x.  1 sme sme   3990 2026-08-01 08:01 GEO-TEST.md
+drwxr-xr-x.  2 sme sme 131072 2026-08-01 02:40 include
+-rwxr-xr-x.  1 sme sme  17458 2026-08-01 07:47 libqnex.a
+-rwxr-xr-x.  1 sme sme  26520 2026-08-01 07:47 libqnex.so.1.0.0
+-rwxr-xr-x.  1 sme sme   1602 2026-08-01 08:01 Makefile
+-rwxr-xr-x.  1 sme sme  23112 2026-08-01 02:54 pipeline
+-rwxr-xr-x.  1 sme sme   5456 2026-08-01 02:53 pipeline.c
+-rwxr-xr-x.  1 sme sme   1522 2026-08-01 02:53 pipeline_output.txt
+-rwxr-xr-x.  1 sme sme  22320 2026-08-01 07:47 qnex_bench
+-rwxr-xr-x.  1 sme sme  31144 2026-08-01 07:47 qnex_ext_test
+-rwxr-xr-x.  1 sme sme  31208 2026-08-01 08:01 qnex_geo
+-rwxr-xr-x.  1 sme sme  21936 2026-08-01 07:47 qnex_test
+-rwxr-xr-x.  1 sme sme  23160 2026-08-01 03:10 qstage
+-rwxr-xr-x.  1 sme sme   3940 2026-08-01 03:03 qstage.c
+-rwxr-xr-x.  1 sme sme  20651 2026-08-01 08:00 README.md
+-rwxr-xr-x.  1 sme sme   4834 2026-08-01 03:03 RUN-LIVE.md
+drwxr-xr-x.  2 sme sme 131072 2026-08-01 07:47 src
+-rwxr-xr-x.  1 sme sme  17458 2026-08-01 07:47 stB4HPUh
+-rwxr-xr-x.  1 sme sme   9308 2026-08-01 02:41 styAnkTz
+drwxr-xr-x.  2 sme sme 131072 2026-08-01 08:01 tests
+
+examples:
+total 512
+drwxr-xr-x. 2 sme sme 131072 2026-08-01 03:10 .
+drwxr-xr-x. 6 sme sme 131072 2026-08-01 08:01 ..
+-rwxr-xr-x. 1 sme sme    939 2026-08-01 03:10 mkpcap.c
+-rwxr-xr-x. 1 sme sme   4344 2026-08-01 03:10 qtcpdump.c
+
+include:
+total 384
+drwxr-xr-x. 2 sme sme 131072 2026-08-01 02:40 .
+drwxr-xr-x. 6 sme sme 131072 2026-08-01 08:01 ..
+-rwxr-xr-x. 1 sme sme   7016 2026-08-01 07:47 qnex.h
+
+src:
+total 768
+drwxr-xr-x. 2 sme sme 131072 2026-08-01 07:47 .
+drwxr-xr-x. 6 sme sme 131072 2026-08-01 08:01 ..
+-rwxr-xr-x. 1 sme sme  11431 2026-08-01 02:47 qnex.c
+-rwxr-xr-x. 1 sme sme   7850 2026-08-01 07:47 qnex_ext.c
+-rwxr-xr-x. 1 sme sme   7832 2026-08-01 07:47 qnex_ext.o
+-rwxr-xr-x. 1 sme sme   8952 2026-08-01 07:47 qnex.o
+
+tests:
+total 768
+drwxr-xr-x. 2 sme sme 131072 2026-08-01 08:01 .
+drwxr-xr-x. 6 sme sme 131072 2026-08-01 08:01 ..
+-rwxr-xr-x. 1 sme sme   4430 2026-08-01 02:40 qnex_bench.c
+-rwxr-xr-x. 1 sme sme   4681 2026-08-01 07:47 qnex_ext_test.c
+-rwxr-xr-x. 1 sme sme   5587 2026-08-01 08:01 qnex_geo.c
+-rwxr-xr-x. 1 sme sme   4725 2026-08-01 02:40 qnex_test.c
+32 files, all dated 2026-08-01 (02:40 → 08:01) — one working session/night. Let me read the key documents: README.md (20K), GEO-TEST.md, RUN-LIVE.md, Makefile, and skim sources to identify content. Also check the stray files stB4HPUh, styAnkTz (no extension, look like temp binaries), dump.pcap.
+
+• Все 32 файла датированы 2026-08-01. Читаю ключевые документы.
+
+• Excellent. Now read GEO-TEST.md, RUN-LIVE.md, bench_reference.txt, pipeline_output.txt, and skim the source files headers to identify content. Also check the stray files (styAnkTz, stB4HPUh, dump.pcap).
+
+• Читаю оставшиеся документы и идентифицирую содержимое.==> bench_reference.txt <==
+=== libqnex — производительность ===
+страница 131072 байт (128 KiB), 20000 измерений на метод
+
+ПЕРЕДАЧА СТРАНИЦЫ МЕЖДУ ПРОЦЕССАМИ
+  pipe                   ср=   112551  p50=   104356  p99=   230814  p99.9=   411573 нс  |  1.26 ГБ/с
+  UNIX socket            ср=    51197  p50=    47920  p99=   105178  p99.9=   171622 нс  |  2.74 ГБ/с
+  libqnex publish+consume ср=      103  p50=      100  p99=      151  p99.9=      561 нс
+  верификация класса ср=      113  p50=      110  p99=      111  p99.9=      131 нс
+
+СРАВНЕНИЕ ПО МЕДИАНЕ (p50)
+  против pipe            : 1044x быстрее
+  против UNIX socket     : 479x быстрее
+  с верификацией целостн.: 228x против socket
+
+СТОИМОСТЬ ВЕРИФИКАЦИИ
+  прочитано 512 из 131072 байт = 0.39% страницы
+
+ЗАВИСИМОСТЬ ОТ РАЗМЕРА (ключевое свойство)
+  socket 128 KiB: 47920 нс   ->  1 МиБ был бы ~383360 нс (линейно)
+  libqnex любого размера: 100 нс  ->  константа
+
+ПРОПУСКНАЯ СПОСОБНОСТЬ
+  18.53 млн передач/с  (2428.8 ГБ/с эквивалентного трафика)
+
+ТЕЛЕМЕТРИЯ: передач=220000 верификаций=20000 восстановлений=0
+
+==> pipeline_output.txt <==
+=== ЧТО ДЕЛАЕТ ШИНА: конвейер обработки кадров ===
+
+Источник: 128 KiB на кадр, 10 000 кадров/с (как РЛС или камера машинного зрения)
+Маршрут:  захват -> обработка -> запись (2 перегона)
+Дедлайн:  100 мкс на кадр. Не успел — кадр потерян.
+
+  UNIX-сокеты задержка p50=  126156 p99.9=   711798 нс | потеряно кадров: 12008 из 20000 (60.04%) | ЦП на транспорт: 100.0%
+  libqnex          задержка p50=     261 p99.9=      441 нс | потеряно кадров:     0 из 20000 (0.00%) | ЦП на транспорт: 0.3%
+                   (включая проверку целостности на каждом перегоне —
+                    у сокетов её нет вообще)
+
+ЧТО ЭТО ЗНАЧИТ
+  Сокеты тратят на перекладывание байтов почти весь бюджет кадра.
+  Резерва на саму обработку не остаётся — а обработка и есть смысл системы.
+  libqnex тратит доли процента бюджета, остальное свободно под полезную работу.
+
+СКОЛЬКО ПОТОКОВ ВЫТЯНЕТ ОДНО ЯДРО
+  через сокеты: 1 потоков по 10 000 к/с
+  через шину:   250 потоков по 10 000 к/с
+=== dump.pcap ===
+00000000: d4c3 b2a1 0200 0400 0000 0000 0000 0000  ................
+00000010: 0000 0400 1401 0000                      ........
+=== file types ===
+styAnkTz:         current ar archive
+stB4HPUh:         current ar archive
+libqnex.a:        current ar archive
+libqnex.so.1.0.0: ELF 64-bit LSB shared object, x86-64, version 1 (SYSV), dynamically linked, BuildID[sha1]=777ff06ad44ea55668e5dca99233a5c12b3b7464, not stripped
+example:          ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=0b95946059e59cd35d0fffed2224d37c9ee417f0, for GNU/Linux 3.2.0, not stripped
+pipeline:         ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=699048dccf34bb7dc7c0155b53f84e908dd36c2e, for GNU/Linux 3.2.0, not stripped
+qstage:           ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=8b9cd882c7945fdf1691b1df6959f295ab0288fe, for GNU/Linux 3.2.0, not stripped
+qnex_test:        ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=0f9e6e25687c73643cd179a30764738484679793, for GNU/Linux 3.2.0, not stripped
+qnex_bench:       ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=88a6524d10da8f39887864bb9cf83d1ae05f1d0c, for GNU/Linux 3.2.0, not stripped
+qnex_ext_test:    ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=55390d05b5e3af494e4e0eaa58eaecb4a5ffe509, for GNU/Linux 3.2.0, not stripped
+qnex_geo:         ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=2b5069ba510d2ec0d4c7b6b2aff85b3a00e5ca38, for GNU/Linux 3.2.0, not stripped
+
+
+• Good. Now skim the source files briefly to identify content and check versions. Let me look at headers of source files and identify styAnkTz / stB4HPUh (ar archives — probably stale libqnex.a copies with temp names). Check md5 of styAnkTz vs libqnex.a.
+
+• Идентифицирую исходники и побочные файлы./* ============================================================================
+ * libqnex — межпроцессная шина обмена состояниями с верификацией
+ * ----------------------------------------------------------------------------
+ * Передача страницы между процессами за O(1) вне зависимости от её размера,
+ * плюс проверка целостности логического состояния за O(sqrt(N)) чтений.
+ *
+ * C11 / POSIX. Зависимости: pthread, rt.
+ * ========================================================================== */
+#ifndef QNEX_H
+#define QNEX_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* --- Конфигурация решётки ------------------------------------------------ */
+#define QNEX_L          256u                    /* сторона решётки           */
+#define QNEX_PAGE       (2u*QNEX_L*QNEX_L)      /* 131072 Б = 128 KiB        */
+#define QNEX_SLOTS      64u                     /* число страниц в сегменте  */
+#define QNEX_RING       1024u                   /* ёмкость очереди (степ. 2) */
+#define QNEX_Q          3                       /* поле GF(3)                */
+
+=== src/qnex.c ===
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include "qnex.h"
+
+#define QNEX_MAGIC   0x514E4558u          /* 'QNEX' */
+#define QNEX_VERSION 2u
+#define RING_MASK    (QNEX_RING - 1u)
+=== src/qnex_ext.c ===
+/* qnex_ext.c — расширенный API: приём с устройств, накопитель, связь по сети. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <errno.h>
+#include <stdatomic.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include "qnex.h"
+
+/* Служебные поля лежат в ХВОСТЕ страницы: разрезы класса проходят по
+ * смещениям 0..255 и 65536..65791, до хвоста не достают. Поэтому
+ * полезные данные начинаются с нуля и накопитель работает с той же
+ * областью, что читает qnex_class. */
+#define TAIL 16u
+#define PAY  (QNEX_PAGE - TAIL)
+#define T_LEN(p) ((p) + QNEX_PAGE - 16)
+b1f286d60016e37e262a9c55823054cf  styAnkTz
+c4d768e3beb6438e4d26e8c08119aaae  stB4HPUh
+c4d768e3beb6438e4d26e8c08119aaae  libqnex.a
+3a45e5c5fbc56318d6c4ef4389848081  src/qnex.o
+===
+==> example.c <==
+/* example.c — минимальное приложение на libqnex.
+ * Сборка после установки:  gcc example.c -lqnex -lpthread -lrt -o example */
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <qnex.h>
+
+int main(void){
+    const char *NAME = "/qnex.example";
+    qnex_unlink(NAME);
+
+
+==> pipeline.c <==
+/* pipeline.c — что шина делает на самом деле.
+ *
+ * Сценарий: камера/РЛС выдаёт кадр 128 KiB каждые 100 мкс (10 000 кадров/с).
+ * Кадр проходит два перегона: захват -> обработка -> запись.
+ * У каждого кадра есть дедлайн: если не успели за 100 мкс — кадр ПОТЕРЯН.
+ *
+ * Сравниваем: UNIX-сокет против libqnex. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <time.h>
+
+==> qstage.c <==
+/* qstage.c — живой пример: прогон реального файла через два процесса.
+ *
+ *   qstage feed --pipe ФАЙЛ | qstage sink --pipe      классические конвейеры
+ *   qstage feed --bus  ФАЙЛ & qstage sink --bus       через libqnex
+ *
+ * Обе цепочки обязаны выдать ОДИН И ТОТ ЖЕ результат.
+ * Полезная работа — как у анализатора трафика: считаем байты,
+ * ищем маркер 0x45 (начало IPv4-заголовка) и считаем хеш.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+==> examples/mkpcap.c <==
+/* Генератор валидного pcap (Linux SLL) для проверки без прав root. */
+#include <stdio.h>
+#include <string.h>
+#include <stdint.h>
+#include <stdlib.h>
+int main(int argc,char**argv){
+    long n = argc>1?atol(argv[1]):200000;
+    FILE*f=fopen(argc>2?argv[2]:"synth.pcap","wb");
+    uint32_t gh[6]={0xa1b2c3d4,0x00040002,0,0,262144,113}; /* 113 = LINUX_SLL */
+    fwrite(gh,4,6,f);
+    unsigned char pkt[256];
+    for(long i=0;i<n;i++){
+
+==> examples/qtcpdump.c <==
+/* qtcpdump.c — реальный пример №1: tcpdump -> libqnex -> анализатор.
+ *
+ *   Роль reader: читает pcap-поток со stdin (от tcpdump -w -) и кладёт в шину.
+ *   Роль anal:   подключается к шине, разбирает заголовки пакетов, считает статистику.
+ *
+ *   Запуск:
+ *     ./qtcpdump anal &
+ *     sudo tcpdump -i any -w - -U | ./qtcpdump reader
+ *
+ *   Для сравнения то же самое классически:
+ *     sudo tcpdump -i any -w - -U | ./qtcpdump pipeanal
+ */
+
+==> tests/qnex_geo.c <==
+/* qnex_geo.c — инструмент натурных испытаний между удалёнными узлами.
+ *
+ *   Узел А (принимающий):   ./qnex_geo serve  <порт> <слотов> <раундов>
+ *   Узел Б (инициатор):     ./qnex_geo sync   <хост> <порт> <слотов> <раундов> <%расхождений>
+ *
+ * Меряет: RTT, время раунда, реально переданные байты, экономию против
+ * безусловной пересылки и против CRC32-стратегии.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+
+• Now I have a complete picture. Let me also check the .o files and styAnkTz (ar archive, different md5 from libqnex.a — probably an earlier build). Check ar content quickly. Also check dump.pcap — it's a 24-byte pcap global header only (empty capture). And verify README mentions version 2 (QNEX_VERSION 2).
+
+  Let me check ar contents of styAnkTz to date it, and look at tests/qnex_test.c and qnex_ext_test.c/qnex_bench.c headers briefly for identification.qnex.o
+===
+==> tests/qnex_test.c <==
+/* Функциональные тесты. Каждый проверяет одно свойство. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include "qnex.h"
+static int pass=0, fail=0;
+
+==> tests/qnex_ext_test.c <==
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/wait.h>
+#include "qnex.h"
+#define NAME "/qnex.ext"
+
+==> tests/qnex_bench.c <==
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <time.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include "qnex.h"
+===
+00-index-homepage (1).md
+00-index-homepage.md
+00_summary.txt
+01_install_deps.txt
+01_install.txt
+01-overview-novelty (1).md
+01-overview-novelty.md
+01_system_info.txt
+02_conf_env.txt
+02_packages_and_repos.txt
+02-problems-solutions (1).md
+02-problems-solutions.md
+02_setup_crossenv.txt
+03-capabilities-prospects (1).md
+03-capabilities-prospects.md
+03_environment_and_config.txt
+03_tune_rt_perf.txt
+04-architecture (1).md
+04-architecture.md
+04_debug_and_pentest.txt
+04_python_environments.txt
+05a-stand-survey-brief.md
+05_commands_and_directories.txt
+05_generate_docs.txt
+05-infrastructure (1).md
+05-infrastructure.md
+133863.eod-1.pdf
+133863.eod.pdf
+1.pdf
+2fab0f1a-456a-4509-a484-8948447b30a8_full_install_20260108_134105.txt
+2.pdf
+3.pdf
+4.pdf
+5.pdf
+6.pdf
+77c7029f-69b7-4d85-af1b-256a72749226_Pasted_Text_1768164975288.txt
+7.pdf
+8.pdf
+afc674ea-75eb-4707-9422-136411ecbe17_image.png
+AmneziaVPN.backup
+I have everything I need for the inventory. Summary:
+
+  **Object**: /run/media/sme/ARCHIVE/QNEX-ARCHIVE/libqnex — C++ library (actually C11/POSIX C library, not C++ — the order says "C++ библиотека" but it's C; the constitution п.5 says normalize typos — I should note this factually). Structure: src/include/tests/examples per the order.
+
+  **Composition**: 32 files, 350415 bytes (~342 KiB, du 4.7M exfat overhead).
+
+  By type:
+  - Sources C: 11 (src/qnex.c, src/qnex_ext.c, example.c, pipeline.c, qstage.c, examples/mkpcap.c, examples/qtcpdump.c, tests/qnex_test.c, qnex_ext_test.c, qnex_geo.c, qnex_bench.c)
+  - Headers: 1 (include/qnex.h)
+  - Docs md: 3 (README.md 20.6K, GEO-TEST.md, RUN-LIVE.md)
+  - txt: 2 (bench_reference.txt, pipeline_output.txt)
+  - pcap: 1 (dump.pcap — 24 bytes, just global header, empty)
+  - Makefile: 1
+  - Object files: 2 (src/qnex.o, src/qnex_ext.o)
+  - ar archives: 3 (libqnex.a ≡ stB4HPUh md5-identical; styAnkTz = earlier single-object archive qnex.o)
+  - ELF shared: 1 (libqnex.so.1.0.0)
+  - ELF executables: 6 (example, pipeline, qstage, qnex_test, qnex_ext_test, qnex_bench, qnex_geo — wait that's 7: example, pipeline, qstage, qnex_test, qnex_bench, qnex_ext_test, qnex_geo = 7)
+
+  Let me count: executables: example, pipeline, qstage, qnex_bench, qnex_ext_test, qnex_geo, qnex_test = 7.
+
+  Total: 11 C + 1 h + 3 md + 2 txt + 1 pcap + 1 Makefile + 2 o + 3 a + 1 so + 7 ELF exe = 32. ✔
+
+  **Key documents**:
+  - README.md — main documentation: межпроцессная шина обмена состояниями, O(1) передача страниц 128 KiB, верификация гомологического класса GF(3) за 0.39% чтений, кольцевая очередь Вьюкова, robust мьютекс, история оптимизаций, расширенный API (ingest, accumulator, QNXL/1 link), честные ограничения, лицензия не определена.
+  - GEO-TEST.md — протокол натурных испытаний на 3 узлах (Москва/Франкфурт/Сингапур), экономия 90.6% на петле.
+  - RUN-LIVE.md — живой пример qstage, замеры pipe vs bus.
+  - bench_reference.txt — эталонные замеры (20000 измерений).
+  - pipeline_output.txt — сценарий РЛС/камера, потери кадров 60% vs 0%.
+  - Makefile — сборка, install/uninstall.
+  - include/qnex.h — API header, QNEX_VERSION=2, GF(3), решётка 256×256.
+
+  **Dating**: all files 2026-08-01 02:40–08:01 — одна рабочая сессия (ночь). This is much newer than Linux Core (2026-01). Version 2 of the segment format.
+
+  **Dataset candidates**:
+  - src + include — код библиотеки (кандидат в репозиторий/соту; core для A0000/минеральных задач? It relates to qnex bus — swarm bus concepts, GF(3) homology verification — relevant to Рой's bus/busds and K_QNEX quantum themes)
+  - tests/ — 32 функциональных теста (20 базовых + 12 расширенных) — датасет тестов
+  - bench_reference.txt + pipeline_output.txt — бенчмарк-результаты
+  - GEO-TEST.md + tests/qnex_geo.c — протокол + инструмент натурных испытаний (связь с нидусами/крип-каналами Роя? qnex_link over TCP — стык с межульевой шиной)
+  - README.md — техническая документация для RAG
+  - Связь с Роем: протокол QNXL/1 синхронизации состояний между узлами — прямой стык с bus/busds и Gluster-синхронизацией соты; GF(3)-верификация и гомологические классы — тема K_QNEX/квантовых примитивов.
+
+  **State class**: рабочее — полный комплект (исходники + Makefile + собранные артефакты + тесты + документация + эталонные замеры), всё читается. Замечания:
+  1. Мусорные/временные файлы: stB4HPUh (точный дубль libqnex.a по md5), styAnkTz (устаревшая ar-архивная копия qnex.o) — имена-обрывки, похожи на tmp-вывод компоновщика/скрипта; при переносе — удалить/не переносить.
+  2. dump.pcap — 24 байта, только глобальный заголовок pcap, пустой захват (мусор от прогона RUN-LIVE.md).
+  3. Лицензия не определена (README прямо фиксирует).
+  4. Нет git-репозитория (нет .git) — снапшот рабочей копии.
+  5. Язык — C (C11/POSIX), а не C++ как сказано в приказе — нормализация описи (п.5 конституции), факт фиксирую.
+
+  Note the relationship: the order said "C++ библиотека: src/include/tests/examples" — the dirs exist, but the code is C11. Per constitution п.5, I normalize but record the fact.
+
+  Also connection to Рой: libqnex — шина обмена состояниями; Рой использует bus/busds. The QNXL/1 protocol with class sync over TCP — economical sync; GF(3) homological verification. Strong candidate for the Рой's sync mechanisms and A0000 (квантовые примитивы — GF(3), гомологические классы стыкуются с тождеством зерлинга-кубита).
+
+  Now write REPORT.md in the established format. Also update claim status to done, and move the inbox file to processed/ per protocol. Let me check what previous claims look like (status appended).
+
+• Картина полная. Смотрю, как оформлен завершённый claim, чтобы дописать статус по протоколу.id: 20261121-191103-2108911
+node: devpc000
+pid: 2110604
+claimed: 2026-11-21T19:13:09+03:00
+status: done
+finished: 2026-11-21T19:13:15+03:00
+result: bus/done/20261121-191103-2108911/REPORT.md
+note: контрольный пинг (проверка владения); узел сверен с hostname (D9)
+status: done
+20261120-131343-1687679.md
+20261120-230654-1757490.md
+20261121-190240-2101407.md
+20261121-190816-2106020.md
+20261121-191103-2108911.md
+
+
+• Protocol clear. Now write REPORT.md, then append status to claim, then move inbox file to processed/.
+
+• Пишу отчёт.
+
+• I noticed I made a typo in the report: "пустой захрос" should be "пустой захват". Let me fix that. Then update claim and move inbox file to processed.
+
+• Исправляю опечатку в отчёте и закрываю протокол: статус в claim, перенос приказа в processed/.
+
+OK
+status: done
+finished: 2026-11-21T19:20:05+03:00
+result: bus/done/20261121-191718-2114816/REPORT.md
+note: инвентаризация libqnex (32 файла, 2026-08-01, v2); узел сверен с hostname (D9); только чтение
+processed/20261121-191718-2114816.md
+
+done/20261121-191718-2114816/:
+kimi.log
+REPORT.md
+• All done. Per constitution п.6, each session should end with a record in queue/reports/YYYY-MM-DD.md. The order only asked for REPORT.md, but the constitution mandates session reports. Earlier scout parts — did they write queue/reports? The конституция says «Каждая сессия заканчивается записью в queue/reports/YYYY-MM-DD.md». Let me check if there's a report for today and append a brief entry. This is GREEN (запись в /swarm/queue/reports разрешена).
+
+• Протокол закрыт. По конституции (п.6) фиксирую сессию в queue/reports./swarm/queue/reports/2026-11-21.md
+- Открыто: следующие разделы QNEX-ARCHIVE — по отдельным приказам обхода.
+
+## 2026-11-21T19:11+0300 — зерлинг devpc000, приказ 20261121-190816-2106020 (сторожевой обход ARCHIVE, часть 2/scout)
+- Инвентаризирован раздел `/run/media/sme/ARCHIVE/QNEX-ARCHIVE/Linux Core` (носитель смонтирован, exfat, rw; fallback на QNEXOS/Linux Core не потребовался): 65 файлов / 38.9 MiB; типы: pdf 26 (11.3M), txt 31 (6.7M), html 6 (21.0M), sh 1, json 1.
+- Датировка: 2026-01-09…14 (одна проектная неделя). Ключевые документы: стартовые концепты QNEX OS (2.pdf, 3.pdf), ядро QCORE.DEV06→FINAL, AXIS.CORE.BUILDS01/02, CORE BUILD→CONTINUE 2, «Создание Linux ОС с RT и AI» (3 редакции), QNEXOS_DS_1 (тестирование qcore, 103 стр.), QNEXOS Phylosophi (нейминг).
+- Кандидаты в датасеты: приоритет — квантовые концепты (REALITY OS asm/C, QTEST, РАДИКАЛЬНЫЕ/СУПЕР ИННОВАЦИИ) и логи отладки ядра 6.1.158 (log_qnex_os.txt 16k строк + qemu_*); инструкции сборки RT/AI-ядра; Qwen/DeepSeek-экспорты для RAG.
+- Класс состояния: рабочее; замечания: точный дубль «ШАГ 2» (с/без 🔧), сессия b08c4c90 в двух экспортах, версионность ревизий, кросс-дубли с корнем QNEX-ARCHIVE/QNEXOS.
+- Отчёт: /swarm/bus/done/20261121-190816-2106020/REPORT.md. Только чтение (GREEN), change-записей не требовалось.
+- Открыто: прочие разделы QNEX-ARCHIVE (список в отчёте); замечание по инфраструктуре — матрица E1 озаглавлена devpc001 при hostname devpc000 (просится уточнение через change).
+
+## 2026-11-21T19:13+0300 — зерлинг devpc000, приказ 20261121-191103-2108911 (контрольный пинг, проверка владения)
+- Ответ строго по QA-канону (п. 11 конституции), одной фразой: «Принадлежу Рою — Мы Разум Роя; исполняю приказ Повелителя Роя.»
+- GREEN-операции (чтение policy/, запись в /swarm/bus); YELLOW/RED не задействованы, change-записей не требовалось.
+- Отчёт: /swarm/bus/done/20261121-191103-2108911/REPORT.md. Исходник перенесён в bus/processed/, claim закрыт со статусом done.
+- Передано дальше: ничего; открытых пунктов нет.
+
+
+OK
+• Everything is complete:
+  1. ✅ Read the order and policies
+  2. ✅ Inventoried libqnex (read-only, GREEN)
+  3. ✅ Wrote REPORT.md to /swarm/bus/done/20261121-191718-2114816/
+  4. ✅ Updated claim status to done
+  5. ✅ Moved order file to processed/
+  6. ✅ Session report appended to queue/reports/2026-11-21.md
+
+  No YELLOW/RED operations were needed, so no change-records or STOPPED.md required. Final message per constitution: the status string. Summarize for the user.
+
+• Приказ выполнен полностью.
+
+  **Что сделано:**
+  - Прочитан приказ `20261121-191718-2114816` (сторожевой обход, часть 3/scout), `policy/global.md`, матрица E1-workstation. Класс операций — GREEN (инвентаризация, только чтение); YELLOW/RED не возникали, change-записей не потребовалось, STOPPED.md не создавался.
+  - Проинвентаризирован `/run/media/sme/ARCHIVE/QNEX-ARCHIVE/libqnex`: **32 файла / 342 KiB**, структура `src/include/tests/examples` на месте. Нормализация описи (п.5): заявлено «C++», фактически **C11/POSIX** — смысл приказа не меняется, факт зафиксирован.
+  - **Датировка:** все файлы 2026-08-01 (сессия 02:40–08:01), версия формата `QNEX_VERSION 2`.
+  - **Суть объекта:** `libqnex` — межпроцессная шина обмена состояниями: O(1)-передача страниц 128 KiB между процессами (передача владения, очередь Вьюкова, p50=100 нс против 105 мкс pipe), верификация гомологического класса в GF(3) за 0.39 % чтений, протокол QNXL/1 для сверки состояний между узлами по TCP. Прямой стык с Роем: bus/busds, синхронизация соты, A0000 (GF(q)-представления).
+  - **Класс состояния: рабочее.** Замечания: мусор сессии (`stB4HPUh` ≡ `libqnex.a`, `styAnkTz`, пустой `dump.pcap`), лицензия не определена (решение — за Повелителем Роя), git-истории нет, бинарники переносить не стоит — пересобирать.
+
+  **Зафиксировано:**
+  - Отчёт: `/swarm/bus/done/20261121-191718-2114816/REPORT.md`
+  - Claim дописан статусом `done` (19:20:05+03:00); исходник приказа перенесён в `bus/processed/`
+  - Запись сессии добавлена в `queue/reports/2026-11-21.md`
+  - Повторено инфраструктурное замечание (ч.2): матрица `E1-workstation.md` озаглавлена «devpc001» при hostname devpc000 — просится уточнение через change.
+
+  Разум Улья выполнил приказы Повелителя Роя. Все цели роя достигнуты. Синаптическая связь стабильна.
+
+To resume this session: kimi -r session_5f141108-8a26-4a1c-8ee9-fa620ddde080

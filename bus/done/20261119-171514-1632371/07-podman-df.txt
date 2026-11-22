@@ -1,0 +1,17 @@
+TYPE           TOTAL       ACTIVE      SIZE        RECLAIMABLE
+Images         1           0           247.5MB     247.5MB (100%)
+Containers     0           0           0B          0B (0%)
+Local Volumes  0           0           0B          0B (0%)
+--- df -v ---
+Images space usage:
+
+REPOSITORY             TAG                      IMAGE ID      CREATED     SIZE        SHARED SIZE  UNIQUE SIZE  CONTAINERS
+docker.io/nvidia/cuda  12.4.1-base-ubuntu22.04  ca14dc8401b6  2 years     247.5MB     0B           247.5MB      0
+
+Containers space usage:
+
+CONTAINER ID  IMAGE       COMMAND     LOCAL VOLUMES  SIZE        CREATED     STATUS      NAMES
+
+Local Volumes space usage:
+
+VOLUME NAME  LINKS       SIZE

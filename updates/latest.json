@@ -1,0 +1,28 @@
+{
+  "source": "cdn",
+  "channel": "stable",
+  "checkedAt": "2026-11-21T23:40:31.542Z",
+  "latest": "2.7.2",
+  "manifest": {
+    "version": "2.7.2",
+    "publishedAt": "2026-11-20T09:59:15Z",
+    "rollout": [
+      {
+        "percent": 5,
+        "delaySeconds": 0
+      },
+      {
+        "percent": 15,
+        "delaySeconds": 43200
+      },
+      {
+        "percent": 30,
+        "delaySeconds": 64800
+      },
+      {
+        "percent": 50,
+        "delaySeconds": 86400
+      }
+    ]
+  }
+}

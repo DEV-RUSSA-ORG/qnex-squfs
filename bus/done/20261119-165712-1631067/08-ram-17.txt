@@ -1,0 +1,398 @@
+# sudo -n dmidecode -t 17
+
+# dmidecode 3.5
+Getting SMBIOS data from sysfs.
+SMBIOS 2.7 present.
+
+Handle 0x0031, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: 72 bits
+	Data Width: 64 bits
+	Size: 32 GB
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMA1
+	Bank Locator: P0_Node0_Channel0_Dimm0
+	Type: DDR3
+	Type Detail: Registered (Buffered)
+	Speed: 800 MT/s
+	Manufacturer: Samsung            
+	Serial Number: 39B88776     
+	Asset Tag: DimmA1_AssetTag
+	Part Number: M393B4G70DM0-YH9 
+	Rank: 4
+	Configured Memory Speed: 800 MT/s
+
+Handle 0x0033, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMA2
+	Bank Locator: P0_Node0_Channel0_Dimm1
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x0035, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMA3
+	Bank Locator: P0_Node0_Channel0_Dimm2
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x0037, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: 72 bits
+	Data Width: 64 bits
+	Size: 32 GB
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMB1
+	Bank Locator: P0_Node0_Channel1_Dimm0
+	Type: DDR3
+	Type Detail: Registered (Buffered)
+	Speed: 800 MT/s
+	Manufacturer: Samsung            
+	Serial Number: 410E6D5D     
+	Asset Tag: DimmB1_AssetTag
+	Part Number: M393B4G70DM0-YH9 
+	Rank: 4
+	Configured Memory Speed: 800 MT/s
+
+Handle 0x0039, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMB2
+	Bank Locator: P0_Node0_Channel1_Dimm1
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x003B, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMB3
+	Bank Locator: P0_Node0_Channel1_Dimm2
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x003D, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: 72 bits
+	Data Width: 64 bits
+	Size: 32 GB
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMC1
+	Bank Locator: P0_Node0_Channel2_Dimm0
+	Type: DDR3
+	Type Detail: Registered (Buffered)
+	Speed: 800 MT/s
+	Manufacturer: Samsung            
+	Serial Number: 41C430A3     
+	Asset Tag: DimmC1_AssetTag
+	Part Number: M393B4G70DM0-YH9 
+	Rank: 4
+	Configured Memory Speed: 800 MT/s
+
+Handle 0x003F, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMC2
+	Bank Locator: P0_Node0_Channel2_Dimm1
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x0041, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMC3
+	Bank Locator: P0_Node0_Channel2_Dimm2
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x0043, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: 72 bits
+	Data Width: 64 bits
+	Size: 32 GB
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMD1
+	Bank Locator: P0_Node0_Channel3_Dimm0
+	Type: DDR3
+	Type Detail: Registered (Buffered)
+	Speed: 800 MT/s
+	Manufacturer: Samsung            
+	Serial Number: 337957D3     
+	Asset Tag: DimmD1_AssetTag
+	Part Number: M393B4G70DM0-YH9 
+	Rank: 4
+	Configured Memory Speed: 800 MT/s
+
+Handle 0x0045, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMD2
+	Bank Locator: P0_Node0_Channel3_Dimm1
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x0047, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x002F
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P1-DIMMD3
+	Bank Locator: P0_Node0_Channel3_Dimm2
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x004B, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: 72 bits
+	Data Width: 64 bits
+	Size: 32 GB
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMME1
+	Bank Locator: P1_Node1_Channel0_Dimm0
+	Type: DDR3
+	Type Detail: Registered (Buffered)
+	Speed: 800 MT/s
+	Manufacturer: Samsung            
+	Serial Number: 32A90B25     
+	Asset Tag: DimmE1_AssetTag
+	Part Number: M393B4G70DM0-YH9 
+	Rank: 4
+	Configured Memory Speed: 800 MT/s
+
+Handle 0x004D, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMME2
+	Bank Locator: P1_Node1_Channel0_Dimm1
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x004F, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMME3
+	Bank Locator: P1_Node1_Channel0_Dimm2
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x0051, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: 72 bits
+	Data Width: 64 bits
+	Size: 32 GB
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMMF1
+	Bank Locator: P1_Node1_Channel1_Dimm0
+	Type: DDR3
+	Type Detail: Registered (Buffered)
+	Speed: 800 MT/s
+	Manufacturer: Samsung            
+	Serial Number: 41802D9F     
+	Asset Tag: DimmF1_AssetTag
+	Part Number: M393B4G70DM0-YH9 
+	Rank: 4
+	Configured Memory Speed: 800 MT/s
+
+Handle 0x0053, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMMF2
+	Bank Locator: P1_Node1_Channel1_Dimm1
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x0055, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMMF3
+	Bank Locator: P1_Node1_Channel1_Dimm2
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x0057, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: 72 bits
+	Data Width: 64 bits
+	Size: 32 GB
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMMG1
+	Bank Locator: P1_Node1_Channel2_Dimm0
+	Type: DDR3
+	Type Detail: Registered (Buffered)
+	Speed: 800 MT/s
+	Manufacturer: Samsung            
+	Serial Number: 399E79D6     
+	Asset Tag: DimmG1_AssetTag
+	Part Number: M393B4G70DM0-YH9 
+	Rank: 4
+	Configured Memory Speed: 800 MT/s
+
+Handle 0x0059, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMMG2
+	Bank Locator: P1_Node1_Channel2_Dimm1
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x005B, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMMG3
+	Bank Locator: P1_Node1_Channel2_Dimm2
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x005D, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: 72 bits
+	Data Width: 64 bits
+	Size: 32 GB
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMMH1
+	Bank Locator: P1_Node1_Channel3_Dimm0
+	Type: DDR3
+	Type Detail: Registered (Buffered)
+	Speed: 800 MT/s
+	Manufacturer: Samsung            
+	Serial Number: 39C94BD0     
+	Asset Tag: DimmH1_AssetTag
+	Part Number: M393B4G70DM0-YH9 
+	Rank: 4
+	Configured Memory Speed: 800 MT/s
+
+Handle 0x005F, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMMH2
+	Bank Locator: P1_Node1_Channel3_Dimm1
+	Type: Unknown
+	Type Detail: Synchronous
+
+Handle 0x0061, DMI type 17, 34 bytes
+Memory Device
+	Array Handle: 0x0049
+	Error Information Handle: Not Provided
+	Total Width: Unknown
+	Data Width: Unknown
+	Size: No Module Installed
+	Form Factor: DIMM
+	Set: None
+	Locator: P2-DIMMH3
+	Bank Locator: P1_Node1_Channel3_Dimm2
+	Type: Unknown
+	Type Detail: Synchronous
+

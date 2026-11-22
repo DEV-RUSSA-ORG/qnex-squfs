@@ -1,0 +1,22 @@
+# smartctl -i /dev/sda
+
+smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0-149-generic] (local build)
+Copyright (C) 2002-23, Bruce Allen, Christian Franke, www.smartmontools.org
+
+=== START OF INFORMATION SECTION ===
+Device Model:     LITEON CV8-CE256-HP
+Serial Number:    002913101AE0
+LU WWN Device Id: 5 002303 11027882c
+Firmware Version: V8C1
+User Capacity:    256,060,514,304 bytes [256 GB]
+Sector Sizes:     512 bytes logical, 4096 bytes physical
+Rotation Rate:    Solid State Device
+Form Factor:      2.5 inches
+TRIM Command:     Available, deterministic, zeroed
+Device is:        Not in smartctl database 7.3/5528
+ATA Version is:   ACS-4 (minor revision not indicated)
+SATA Version is:  SATA 3.3, 6.0 Gb/s (current: 6.0 Gb/s)
+Local Time is:    Thu Nov 19 14:00:31 2026 UTC
+SMART support is: Available - device has SMART capability.
+SMART support is: Enabled
+

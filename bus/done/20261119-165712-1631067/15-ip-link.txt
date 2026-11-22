@@ -1,0 +1,38 @@
+# ip l
+
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: eno1: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 00:25:90:f3:fa:c6 brd ff:ff:ff:ff:ff:ff
+    altname enp6s0f0
+3: eno2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP mode DEFAULT group default qlen 1000
+    link/ether 00:25:90:f3:fa:c7 brd ff:ff:ff:ff:ff:ff
+    altname enp6s0f1
+4: eno3: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 00:25:90:f3:fa:c8 brd ff:ff:ff:ff:ff:ff
+    altname enp6s0f2
+5: eno4: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 00:25:90:f3:fa:c9 brd ff:ff:ff:ff:ff:ff
+    altname enp6s0f3
+6: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1280 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/none 
+13: podman1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether 5e:82:38:b7:3f:7a brd ff:ff:ff:ff:ff:ff
+14: veth1@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master podman1 state UP mode DEFAULT group default qlen 1000
+    link/ether fa:53:0d:52:23:d0 brd ff:ff:ff:ff:ff:ff link-netns netns-ece823fa-86cd-b1d9-b43a-e68d92830406
+15: veth2@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master podman1 state UP mode DEFAULT group default qlen 1000
+    link/ether 7e:b9:7d:06:4b:3a brd ff:ff:ff:ff:ff:ff link-netns netns-43c37a18-04c6-2255-e44b-2ef733c3ce44
+16: veth3@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master podman1 state UP mode DEFAULT group default qlen 1000
+    link/ether 32:2d:19:3b:5f:3c brd ff:ff:ff:ff:ff:ff link-netns netns-bf3d9a36-7630-eb20-0839-558472bfb467
+17: veth4@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master podman1 state UP mode DEFAULT group default qlen 1000
+    link/ether ae:ba:a1:fb:b9:c4 brd ff:ff:ff:ff:ff:ff link-netns netns-8986ac31-6932-d227-281a-1112576a81d2
+25: veth5@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master podman1 state UP mode DEFAULT group default qlen 1000
+    link/ether 62:55:1a:f7:e3:2a brd ff:ff:ff:ff:ff:ff link-netns netns-98ed7090-49aa-5ba3-e515-6f2064e5fd0b
+26: veth6@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master podman1 state UP mode DEFAULT group default qlen 1000
+    link/ether 22:c1:9d:f9:9a:9e brd ff:ff:ff:ff:ff:ff link-netns netns-dd432acc-a530-d74f-7ddc-7c6c7bd31de4
+51: podman0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether 0a:8c:2b:4b:78:59 brd ff:ff:ff:ff:ff:ff
+52: veth0@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master podman0 state UP mode DEFAULT group default qlen 1000
+    link/ether 1a:9f:f1:9e:e1:8a brd ff:ff:ff:ff:ff:ff link-netns netns-067c3621-c075-c7d6-0be4-4bbba8cd0395
+53: veth7@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master podman0 state UP mode DEFAULT group default qlen 1000
+    link/ether da:f0:45:ad:26:02 brd ff:ff:ff:ff:ff:ff link-netns netns-04085a58-f5f6-7a9e-3e6d-984f562c8ec7

@@ -1,0 +1,13 @@
+/etc/containers/:
+total 44
+drwxr-xr-x   6 root root 4096 Nov 16 06:12 .
+drwxr-xr-x 111 root root 4096 Nov 19 06:55 ..
+-rw-r--r--   1 root root   52 Nov 16 04:29 containers.conf
+drwxr-xr-x   2 root root 4096 Nov 16 06:59 containers.conf.d
+-rw-r--r--   1 root root 5001 Sep 30  2024 libpod.conf
+drwxr-xr-x   2 root root 4096 Nov 16 07:18 networks
+-rw-r--r--   1 root root   92 Sep 23  2024 policy.json
+-rw-r--r--   1 root root 3799 Jan 30  2024 registries.conf
+drwxr-xr-x   2 root root 4096 Nov 14 14:16 registries.conf.d
+drwxr-xr-x   3 root root 4096 Nov 14 14:16 systemd
+--- registries.conf ---

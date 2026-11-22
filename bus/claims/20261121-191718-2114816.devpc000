@@ -1,0 +1,8 @@
+node: devpc000
+pid: 2114855
+claimed_at: 2026-11-21T19:17:47+03:00
+status: done
+finished: 2026-11-21T19:20:05+03:00
+result: bus/done/20261121-191718-2114816/REPORT.md
+note: инвентаризация libqnex (32 файла, 2026-08-01, v2); узел сверен с hostname (D9); только чтение
+status: done

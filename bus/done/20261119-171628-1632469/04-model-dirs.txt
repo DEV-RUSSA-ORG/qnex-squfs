@@ -1,0 +1,17 @@
+total 16
+drwxrwxr-x 9 sarm sarm  143 Nov 18 20:08 .
+drwxr-xr-x 6 root root 4096 Nov 16 12:46 ..
+drwxrwxr-x 2 sarm sarm    6 Nov 16 20:57 backup
+drwxrwxr-x 2 sarm sarm    6 Nov 16 12:46 cache
+drwxrwxr-x 2 sarm sarm    6 Nov 16 12:46 containers
+drwxr-xr-x 2 sarm sarm   34 Nov 18 20:33 csj001
+drwxrwxr-x 3 sarm sarm   23 Nov 16 22:41 infra-data
+drwxrwxr-x 3 sarm sarm   28 Nov 16 13:58 models
+drwxr-xr-x 3 sarm root 8192 Nov 17 21:15 upload
+13G	/mnt/array/models
+9.7G	/mnt/array/upload
+892M	/mnt/array/infra-data
+8.0K	/mnt/array/csj001
+0	/mnt/array/containers
+0	/mnt/array/cache
+0	/mnt/array/backup

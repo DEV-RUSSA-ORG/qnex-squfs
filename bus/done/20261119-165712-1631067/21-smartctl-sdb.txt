@@ -1,0 +1,20 @@
+# smartctl -i /dev/sdb
+
+smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0-149-generic] (local build)
+Copyright (C) 2002-23, Bruce Allen, Christian Franke, www.smartmontools.org
+
+=== START OF INFORMATION SECTION ===
+Vendor:               Adaptec
+Product:              6405 RAID1E
+Revision:             V1.0
+User Capacity:        7,999,366,103,040 bytes [7.99 TB]
+Logical block size:   512 bytes
+Physical block size:  16777216 bytes
+Logical Unit id:      0x3097877f00d00000
+Serial number:        7F879730
+Device type:          disk
+Local Time is:        Thu Nov 19 14:00:31 2026 UTC
+SMART support is:     Available - device has SMART capability.
+SMART support is:     Enabled
+Temperature Warning:  Disabled or Not Supported
+

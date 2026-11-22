@@ -1,0 +1,23 @@
+# smartctl -i /dev/sdc
+
+smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0-149-generic] (local build)
+Copyright (C) 2002-23, Bruce Allen, Christian Franke, www.smartmontools.org
+
+=== START OF INFORMATION SECTION ===
+Model Family:     Toshiba P300 (SMR)
+Device Model:     TOSHIBA HDWD260
+Serial Number:    30M1S12GS5FH
+LU WWN Device Id: 5 000039 9e5607f62
+Firmware Version: KQ000A
+User Capacity:    6,001,175,126,016 bytes [6.00 TB]
+Sector Sizes:     512 bytes logical, 4096 bytes physical
+Rotation Rate:    5400 rpm
+Form Factor:      3.5 inches
+Zoned Device:     Device managed zones
+Device is:        In smartctl database 7.3/5528
+ATA Version is:   ACS-3 T13/2161-D revision 5
+SATA Version is:  SATA 3.3, 6.0 Gb/s (current: 3.0 Gb/s)
+Local Time is:    Thu Nov 19 14:00:31 2026 UTC
+SMART support is: Available - device has SMART capability.
+SMART support is: Enabled
+

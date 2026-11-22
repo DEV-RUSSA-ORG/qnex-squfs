@@ -1,0 +1,22 @@
+# smartctl -i -d scsi /dev/sdf
+
+smartctl 7.4 2023-08-01 r5530 [x86_64-linux-6.8.0-149-generic] (local build)
+Copyright (C) 2002-23, Bruce Allen, Christian Franke, www.smartmontools.org
+
+=== START OF INFORMATION SECTION ===
+Vendor:               JetFlash
+Product:              Transcend 128GB
+Revision:             1100
+Compliance:           SPC-4
+User Capacity:        120,945,901,568 bytes [120 GB]
+Logical block size:   512 bytes
+scsiModePageOffset: response length too short, resp_len=4 offset=4 bd_len=0
+Logical Unit id:      0x534d490033323830
+Serial number:        AA00000000000489
+Device type:          disk
+scsiModePageOffset: response length too short, resp_len=4 offset=4 bd_len=0
+Local Time is:        Thu Nov 19 14:01:17 2026 UTC
+SMART support is:     Available - device has SMART capability.
+SMART support is:     Disabled
+Temperature Warning:  Disabled or Not Supported
+

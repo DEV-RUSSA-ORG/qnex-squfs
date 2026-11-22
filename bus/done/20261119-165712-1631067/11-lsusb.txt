@@ -1,0 +1,10 @@
+# lsusb
+
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 001 Device 002: ID 8087:0024 Intel Corp. Integrated Rate Matching Hub
+Bus 001 Device 003: ID 8564:1000 Transcend Information, Inc. JetFlash
+Bus 001 Device 004: ID 0557:2221 ATEN International Co., Ltd Winbond Hermon
+Bus 002 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 002 Device 002: ID 8087:0024 Intel Corp. Integrated Rate Matching Hub
+Bus 002 Device 003: ID 24ae:2000 Shenzhen Rapoo Technology Co., Ltd. 2.4G Wireless Device Serial
+Bus 002 Device 004: ID 26ac:0032 3D Robotics PX4 BL FMU v5.x

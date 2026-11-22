@@ -1,0 +1,62 @@
+podman version 4.9.3
+
+host:
+  arch: amd64
+  buildahVersion: 1.33.7
+  cgroupControllers:
+  - memory
+  - pids
+  cgroupManager: systemd
+  cgroupVersion: v2
+  conmon:
+    package: conmon_2.1.10+ds1-1build2_amd64
+    path: /usr/bin/conmon
+    version: 'conmon version 2.1.10, commit: unknown'
+  cpuUtilization:
+    idlePercent: 99.85
+    systemPercent: 0.07
+    userPercent: 0.08
+  cpus: 32
+  databaseBackend: sqlite
+  distribution:
+    codename: noble
+    distribution: ubuntu
+    version: "24.04"
+  eventLogger: journald
+  freeLocks: 2048
+  hostname: ai.lan
+  idMappings:
+    gidmap:
+    - container_id: 0
+      host_id: 1000
+      size: 1
+    - container_id: 1
+      host_id: 100000
+      size: 65536
+    uidmap:
+    - container_id: 0
+      host_id: 1000
+      size: 1
+    - container_id: 1
+      host_id: 100000
+      size: 65536
+  kernel: 6.8.0-149-generic
+  linkmode: dynamic
+  logDriver: journald
+  memFree: 225046958080
+  memTotal: 270419685376
+  networkBackend: netavark
+  networkBackendInfo:
+    backend: netavark
+    dns:
+      package: aardvark-dns_1.4.0-5_amd64
+      path: /usr/lib/podman/aardvark-dns
+      version: aardvark-dns 1.4.0
+    package: netavark_1.4.0-4_amd64
+    path: /usr/lib/podman/netavark
+    version: netavark 1.4.0
+  ociRuntime:
+    name: crun
+    package: crun_1.14.1-1_amd64
+    path: /usr/bin/crun
+    version: |-

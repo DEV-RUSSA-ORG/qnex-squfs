@@ -1,0 +1,16 @@
+# Секреты и локальные зоны — никогда в git (п.6 policy/mind.md, CHG-2026-11-19)
+credentials/
+oauth/
+sessions/
+user-history/
+locks/
+cache/
+image-upload-cache/
+# Тяжёлая/локальная телеметрия (доктринные .md остаются в репо)
+telemetry/*.jsonl
+telemetry/*.log
+logs/
+# Мусор сессий и бэкапов
+*.bak
+*.bak-*
+.projects-write-lock

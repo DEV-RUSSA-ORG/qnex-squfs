@@ -1,0 +1,5 @@
+REPOSITORY             TAG                      DIGEST                                                                   IMAGE ID      CREATED      SIZE
+docker.io/nvidia/cuda  12.4.1-base-ubuntu22.04  sha256:0f6bfcbf267e65123bcc2287e2153dedfc0f24772fb5ce84afe16ac4b2fada95  ca14dc8401b6  2 years ago  248 MB
+--- image ls --all ---
+REPOSITORY             TAG                      IMAGE ID      CREATED      SIZE
+docker.io/nvidia/cuda  12.4.1-base-ubuntu22.04  ca14dc8401b6  2 years ago  248 MB
