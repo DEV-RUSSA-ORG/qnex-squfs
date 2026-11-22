@@ -1,0 +1,7 @@
+== VERIFY: ART-20261122-CARD-001 ==
+-- gf2: сверка sidecar --
+22ff6ae3859dd735  artifacts/card-example/card.md
+22ff6ae3859dd735  card.md
+-- mac: пересчёт HMAC --
+stored:   mac: 21e4d02ce868f4f21a1aecdcb4e00fe4109be27a893483c10fb0d67add188fbe
+recomputed: 21e4d02ce868f4f21a1aecdcb4e00fe4109be27a893483c10fb0d67add188fbe
