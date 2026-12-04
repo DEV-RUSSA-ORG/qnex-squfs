@@ -6,11 +6,13 @@
 set -u
 SWARM_ROOT="${SWARM_ROOT:-/swarm}"
 T="$SWARM_ROOT/telemetry"; mkdir -p "$T"
-ARCHIVE="/run/media/sme/ARCHIVE/swarm"
+ARCHIVE_MNT="/run/media/sme/ARCHIVE"
+ARCHIVE="$ARCHIVE_MNT/swarm"
 TS="$(date +%Y%m%d-%H%M%S)"
-DEST="$ARCHIVE"
 mount_ok=true
-if [ ! -d "$DEST" ]; then
+if mountpoint -q "$ARCHIVE_MNT"; then
+  DEST="$ARCHIVE"; mkdir -p "$DEST"
+else
   DEST="$SWARM_ROOT/backups"; mkdir -p "$DEST"; mount_ok=false
 fi
 OUT="$DEST/swarm-quant-$TS.tgz"

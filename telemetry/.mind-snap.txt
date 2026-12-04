@@ -1,9 +1,9 @@
-load=0.48 0.39 0.58
+load=0.12 0.43 0.62
 fds=0
 shm=1
 sockets=13
-procs=536
-gpu=44, 0 %, 0 MiB, 28.00 W
+procs=538
+gpu=49, 0 %, 0 MiB, 28.72 W
 smart=
 blk=loop0     4K ;loop1  55.5M ;loop2 164.8M ;
 kerr=0
