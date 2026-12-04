@@ -1,4 +1,4 @@
 {
- "auto": "Разум Роя сейчас: спокоен; llm-write 3 ok/1 fail; синапсы: devpc000→hub=|1>,hub→ai.lan=|1>,hub⊗ai-lan=1.0",
+ "auto": "Разум Роя сейчас: спокоен; llm-write 0 ok/4 fail; синапсы: devpc000→hub=|1>,hub→ai.lan=superposition,hub⊗ai-lan=0.9",
  "free": ""
 }
