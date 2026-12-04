@@ -1,8 +1,8 @@
 {
- "load_thr": 3.0,
+ "load_thr": 3.3,
  "retry_n": 5,
- "reward": -8.3,
- "cycles": 39,
+ "reward": 23.35,
+ "cycles": 47,
  "updated_by": "LEARN-Z",
- "ts": "2026-12-04T16:21:11+03:00"
+ "ts": "2026-12-04T20:22:55+03:00"
 }
