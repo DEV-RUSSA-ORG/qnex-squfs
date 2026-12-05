@@ -9,7 +9,7 @@ for p in (SER, MON):
     except FileNotFoundError: pass
 
 q = subprocess.Popen([
-    "qemu-system-x86_64", "-enable-kvm", "-m", "256", "-smp", "1",
+    "qemu-system-x86_64", "-enable-kvm", "-m", "512", "-smp", "1",
     "-kernel", f"{OUT}/vmlinuz", "-initrd", f"{OUT}/qnexos-v0.3-creep000-A.img",
     "-append", "console=ttyS0 panic=-1 loglevel=3",
     "-display", "none", "-serial", f"unix:{SER},server,nowait",
@@ -56,7 +56,13 @@ try:
     m = re.search(rb"(\d+)", buf)
     print(f"INFO: команд в /usr/bin: {m.group(1).decode() if m else '?'}")
 
-    # 2. BUG-001: CAD игнорируется
+    # 2. coldplug: NIC подхвачен по modalias без ручного insmod
+    buf = b""
+    send("ip link show eth0 >/dev/null 2>&1 && echo COL""DPLUG-OK || echo COL""DPLUG-FAIL\n")
+    if not wait(rb"COLDPLUG-OK", 15): print("COLDPLUG FAIL: eth0 не подхвачен автоматически"); sys.exit(1)
+    print("COLDPLUG PASS: eth0 поднят автоматически (modalias)")
+
+    # 3. BUG-001: CAD игнорируется
     buf = b""
     mon = socket.socket(socket.AF_UNIX); mon.connect(MON); mon.settimeout(3)
     time.sleep(0.5)
