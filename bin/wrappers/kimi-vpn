@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# kimi-vpn для nagh: сота nagh + туннель до hub (прокси 8118)
-exec /usr/local/bin/swarm -vpn "$@"
