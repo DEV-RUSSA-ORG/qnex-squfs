@@ -85,11 +85,11 @@ try:
     if cad_reboot: print("BUG-001 FAIL: CAD перезагрузил"); sys.exit(1)
     print("BUG-001 PASS: CAD проигнорирован")
 
-    # 3. BUG-002: reboot работает
+    # 3. BUG-002: reboot работает (путь popen/exec: sh -c → builtin → сигнал PID1 → trap)
     buf = b""
-    send("reboot\n")
+    send("sh -c reboot\n")
     if not wait(rb"WAITING FOR OPERATOR", 90): print("BUG-002 FAIL"); sys.exit(1)
-    print("BUG-002 PASS: reboot перезагрузил")
+    print("BUG-002 PASS: reboot перезагрузил (signal-path)")
 
     # 4. BUG-003: poweroff выключает (QEMU завершается)
     login()
