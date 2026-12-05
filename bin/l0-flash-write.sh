@@ -8,6 +8,13 @@
 set -euo pipefail
 DEV=/dev/sda
 ISO=/csj001/projects/QNEX/os-build/qnexos/work/out/qnexos-v0.3.iso
+WANT_FULL=0
+for A in "$@"; do
+  case "$A" in
+    --installer) ISO=/csj001/projects/QNEX/os-build/qnexos/work/out/qnexos-installer-v0.3.iso ;;
+    --full) WANT_FULL=1 ;;
+  esac
+done
 WANT=0501fe53518408ebd8be62a954a3ab707be47ae00b886d0b91555c4cbc17fdab7489000000000000000000002ff60797ff9e0c108a558107c9a6e09c
 
 [ -b "$DEV" ] || { echo "СТОП: $DEV отсутствует"; exit 1; }
@@ -20,7 +27,7 @@ echo "цель подтверждена: SanDisk Ultra, серийник …${SE
 echo "== 1/3 затирание =="
 umount "${DEV}"* 2>/dev/null || true
 wipefs -a "$DEV" >/dev/null 2>&1 || true
-if [ "${1:-}" = "--full" ]; then
+if [ "$WANT_FULL" = 1 ]; then
   dd if=/dev/zero of="$DEV" bs=4M status=progress conv=fsync
 else
   dd if=/dev/zero of="$DEV" bs=4M count=512 status=none conv=fsync
@@ -29,7 +36,7 @@ else
 fi
 echo "  загрузчики и таблицы разделов уничтожены"
 
-echo "== 2/3 запись QNEX OS v0.3 =="
+echo "== 2/3 запись $(basename "$ISO") =="
 dd if="$ISO" of="$DEV" bs=4M status=progress conv=fsync
 
 echo "== 3/3 сверка (sha256 первых байтов носителя против ISO) =="
