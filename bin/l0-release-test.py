@@ -61,6 +61,11 @@ try:
     send("ip link show eth0 >/dev/null 2>&1 && echo COL""DPLUG-OK || echo COL""DPLUG-FAIL\n")
     if not wait(rb"COLDPLUG-OK", 15): print("COLDPLUG FAIL: eth0 не подхвачен автоматически"); sys.exit(1)
     print("COLDPLUG PASS: eth0 поднят автоматически (modalias)")
+    buf = b""
+    send("lsmod | grep -q realtek && echo PHY-OK; ls -la /sbin/modprobe >/dev/null 2>&1 && echo SBIN-OK\n")
+    if not wait(rb"PHY-OK", 10): print("PHY FAIL: realtek PHY-драйвер не загружен"); sys.exit(1)
+    if not wait(rb"SBIN-OK", 10): print("SBIN FAIL: /sbin/modprobe отсутствует"); sys.exit(1)
+    print("PHY+SBIN PASS: PHY-драйверы загружены, /sbin/modprobe на месте")
 
     # 3. BUG-001: CAD игнорируется
     buf = b""
