@@ -1,18 +1,18 @@
 #!/bin/bash
-# l0-collect.sh — съём результатов live-прогонов QNEX OS с флешки (раздел QNXDATA, папка QNX/).
+# l0-collect.sh — съём результатов live-прогонов QNEX OS с флешки (раздел QNEXDATA, папка QNEX/).
 # Запуск в Fedora после возврата: l0-collect.sh [/dev/sda2]
 set -u
 DEV="${1:-/dev/sda2}"
-MNT=/run/media/sme/QNXDATA
-DST=/swarm/telemetry/qnx-live
+MNT=/run/media/sme/QNEXDATA
+DST=/swarm/telemetry/qnex-live
 mkdir -p "$DST"
 
 if ! mount | grep -q " $MNT "; then
   udisksctl mount -b "$DEV" >/dev/null 2>&1 || { echo "COLLECT-FAIL: $DEV не смонтирован (udisksctl)"; exit 1; }
 fi
-[ -d "$MNT/QNX" ] || { echo "COLLECT-FAIL: $MNT/QNX отсутствует (прогонов не было?)"; exit 1; }
+[ -d "$MNT/QNEX" ] || { echo "COLLECT-FAIL: $MNT/QNEX отсутствует (прогонов не было?)"; exit 1; }
 
-cp -rn "$MNT"/QNX/* "$DST"/ 2>/dev/null
+cp -rn "$MNT"/QNEX/* "$DST"/ 2>/dev/null
 echo "== собрано в $DST =="
 ls -lat "$DST" | head -10
 
