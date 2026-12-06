@@ -10,7 +10,7 @@ for p in (SER, MON):
 
 q = subprocess.Popen([
     "qemu-system-x86_64", "-enable-kvm", "-m", "512", "-smp", "1",
-    "-kernel", f"{OUT}/vmlinuz", "-initrd", f"{OUT}/qnexos-v0.3-creep000-A.img",
+    "-kernel", f"{OUT}/vmlinuz", "-initrd", f"{OUT}/qnexos-v0.3-creep000-DACHA.img",
     "-append", "console=ttyS0 panic=-1 loglevel=3",
     "-display", "none", "-serial", f"unix:{SER},server,nowait",
     "-monitor", f"unix:{MON},server,nowait", "-daemonize",
