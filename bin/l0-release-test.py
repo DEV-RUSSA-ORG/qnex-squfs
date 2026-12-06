@@ -43,7 +43,7 @@ try:
 
     # 1. smoke: белый список команд доступен
     buf = b""
-    send("for c in ls cat cp mv rm ip ifconfig ping netstat dmesg ps kill free df vi more mount umount findfs uname date qnexsave sudo domain_matrix qnex_link qnex_tune; do command -v $c >/dev/null || echo MIS\"\"SING-$c; done; echo SMOKE-DONE\n")
+    send("for c in ls cat cp mv rm ip ifconfig ping netstat dmesg ps kill free df vi more mount umount findfs uname date qnexsave sudo od; do command -v $c >/dev/null || echo MIS\"\"SING-$c; done; for x in domain_matrix qnex_link qnex-snd qnex-uefi; do [ -x /opt/qnex/bin/$x ] || [ -x /usr/bin/$x ] || echo MIS\"\"SING-$x; done; echo SMOKE-DONE\n")
     if not wait(rb"SMOKE-DONE", 30): print("FAIL: smoke таймаут"); sys.exit(1)
     miss = re.findall(rb"\r?\nMISSING-(\S+)", buf)
     if miss: print("SMOKE FAIL: отсутствуют:", b",".join(miss).decode()); sys.exit(1)
