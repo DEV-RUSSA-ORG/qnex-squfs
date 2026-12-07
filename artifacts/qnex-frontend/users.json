@@ -1,0 +1,12 @@
+{
+ "SubbotinMaksim": {
+  "salt": "32c6fd81fb119f88816bda56ce3aa506",
+  "hash": "0fe68ded096920c7ea6d544881183eaa096ec83e6a6c35cf859757ca9814e321",
+  "role": "write"
+ },
+ "NagrebaAndrey": {
+  "salt": "0e0cdcd1e5242ecba3f0ab1e6c9e0536",
+  "hash": "4418664351f071cf2fa807129a16fbfc5ace1abd471d2c958772d9a544371b6d",
+  "role": "write"
+ }
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=qnex-agent: exec API for qnex.ai tool run_command (127.0.0.1:11435)
+
+[Service]
+ExecStart=/usr/bin/python3 %h/qnex-agent/qnex-agent.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

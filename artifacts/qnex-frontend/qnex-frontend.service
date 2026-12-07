@@ -1,0 +1,14 @@
+[Unit]
+Description=qnex.ai Front End (login+chat to local LLM)
+After=network.target qnex-tunnel.service
+Requires=qnex-tunnel.service
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/qnex-frontend/app.py
+Restart=always
+RestartSec=3
+User=qnex
+Group=qnex
+
+[Install]
+WantedBy=multi-user.target
