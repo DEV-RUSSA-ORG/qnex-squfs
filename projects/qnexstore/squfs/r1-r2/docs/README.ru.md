@@ -40,10 +40,17 @@ make -j"$(nproc)" all          # сборка build/squfs, build/squfs-probe, bu
 - Формат `SQUFS01`, `mkimg` (только новый regular-file, отказ от блочных устройств), `write`, `read`, `sync`, `verify`, `probe`, `abi-check`.
 - 7 C++ тестовых наборов + 4 CLI интеграционные группы (11/11 PASS), сборка `qnex_skel.ko` под Linux 6.1.0-58.
 
-## 6. НЕ реализовано (явные ограничения)
-1. Полноценный kernel data path `/dev/qnex` (только ABI и каркас `qnex_skel` без блочного I/O; модуль не загружался в ядро хоста).
-2. NASM-оптимизации hot-path, дедупликация CAS, торовое представление `T^N_L`, GF(2)-спаривание дуплетов QNEXQMEM.
-3. Монтирование как файловой системы Linux / root FS, VFS-интерфейс, журналирование метаданных каталогов.
-4. Кластер `2N+1`, геосхема `NM+AB`, PQC-транспорт, телепортация, тиринг LTO/NVMe, LLM-адаптация, GPU/ASIC.
-5. Проверка на реальных блочных устройствах (запрещена в инкременте 01; в контейнере проверено отклонение non-regular файлов, ветка `S_ISBLK → -EPERM` покрыта кодом и проверяется при наличии блочного узла).
-6. Production readiness и поддержка ОС, отличных от тестового контейнера Debian 12, не заявляются.
+## 6. Инкремент R1–R2-02: минимальный kernel data path `/dev/qnex` в одноразовой ВМ
+1) `kmod/qnex.c` (`/dev/qnex`): ABI v1.0, эксклюзивный attach только `loop`/`ram`/`virtio`, CMPXCHG-эпоха владения (`ACQUIRE`/`TRANSFER`/`RELEASE`, авто-освобождение при `close`), синхронный read/write/sync 8K/64K с `blkdev_issue_flush` до ACK, инъекция `WRITE_EIO`/`FLUSH_EIO`, kernel Streebog-256 (`streebog_generic`).
+2) CLI: `squfs kvolinit <blkdev> --size ...`, `squfs genpattern --seed N --len L --out F`, флаг `--via-qnex` для `write`/`read`/`sync`/`verify`.
+3) Воспроизводимый harness ВМ на `ai.lan` (2 vCPU, 2 ГиБ RAM, 64 МиБ qcow2, `-nic none`, без host-директорий и passthrough):
+```sh
+./vm/orchestrate.sh   # скачивает .deb ядра 6.1.0-50, собирает initramfs+qnex.ko, гоняет тесты + SysRq reset + recovery, экспортирует логи и удаляет ВМ
+```
+
+## 7. НЕ реализовано (явные ограничения после R1–R2-02)
+1. DMA, zero-copy SPSC/MPMC кольца, многопоточный высокопроизводительный QNEXQMEM (`QNEX_FEAT_QMEM_MAP` не заявляется).
+2. VFS/mount, каталоги/inode, root FS, снапшоты, CAS-дедупликация, торовое представление `T^N_L`, NASM-оптимизации.
+3. Кластер `2N+1`, `NM+AB`, PQC-транспорт, телепортация, тиринг LTO/NVMe, LLM-адаптация, GPU/ASIC.
+4. KASAN, UBSAN и lockdep не собраны в стоковом ядре Debian `6.1.0-50-amd64` (`# CONFIG_... is not set`); применены доступные `slub_debug=FZPU`, `page_poison=1`, `init_on_alloc=1`, `DEBUG_LIST`, `FORTIFY_SOURCE`, `HARDENED_USERCOPY`.
+5. Производительность на ramdisk/loop не измерялась и не заявляется (только функциональная проверка). Production readiness не заявляется.

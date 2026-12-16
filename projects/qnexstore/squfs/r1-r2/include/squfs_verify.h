@@ -29,6 +29,6 @@ struct VerifyReport {
     std::string to_json() const;
 };
 
-int verify_image_ro(const std::string& path, VerifyReport& rep);
+int verify_image_ro(const std::string& path, VerifyReport& rep, bool via_qnex = false);
 
 } // namespace squfs

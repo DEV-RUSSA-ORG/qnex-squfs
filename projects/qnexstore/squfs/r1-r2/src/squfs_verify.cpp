@@ -43,11 +43,11 @@ std::string VerifyReport::to_json() const {
     return os.str();
 }
 
-int verify_image_ro(const std::string& path, VerifyReport& rep) {
+int verify_image_ro(const std::string& path, VerifyReport& rep, bool via_qnex) {
     rep = VerifyReport{};
     Image img;
     std::string err;
-    int rc = img.open_ro(path, err);
+    int rc = via_qnex ? img.open_qnex_block(path, false, false, err) : img.open_ro(path, err);
     if (rc != 0) {
         rep.primary_status = img.info().primary_status;
         rep.backup_status = img.info().backup_status;

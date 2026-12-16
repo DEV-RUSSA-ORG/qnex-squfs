@@ -40,10 +40,17 @@ make -j"$(nproc)" all          # build build/squfs, build/squfs-probe, build/squ
 - `SQUFS01` format, `mkimg` (new regular file only, block-device refusal), `write`, `read`, `sync`, `verify`, `probe`, `abi-check`.
 - 7 C++ test suites + 4 CLI integration groups (11/11 PASS), `qnex_skel.ko` built against Linux 6.1.0-58 headers.
 
-## 6. NOT Implemented (Explicit Limitations)
-1. Full `/dev/qnex` kernel data path (ABI and `qnex_skel` skeleton without block I/O only; module not loaded into the host kernel).
-2. NASM hot-path optimizations, CAS deduplication, toric `T^N_L` representation, QNEXQMEM GF(2) duplet pairing.
-3. Linux filesystem mount / root FS integration, VFS interface, directory metadata journaling.
-4. `2N+1` cluster, `NM+AB` geo-scheme, PQC transport, teleportation, NVMe/LTO tiering, LLM adaptation, GPU/ASIC.
-5. Testing on real block devices (forbidden in increment 01; non-regular file refusal tested in the container, `S_ISBLK → -EPERM` branch covered in code and tested when a block node is present).
-6. Production readiness and OS support beyond the tested Debian 12 container are not claimed.
+## 6. Increment R1–R2-02: Minimal `/dev/qnex` Kernel Data Path in a Disposable VM
+1) `kmod/qnex.c` (`/dev/qnex`): ABI v1.0, exclusive attach of `loop`/`ram`/`virtio` only, CMPXCHG ownership epoch (`ACQUIRE`/`TRANSFER`/`RELEASE`, auto-release on `close`), synchronous 8K/64K read/write/sync with `blkdev_issue_flush` before ACK, `WRITE_EIO`/`FLUSH_EIO` injection, in-kernel Streebog-256 (`streebog_generic`).
+2) CLI: `squfs kvolinit <blkdev> --size ...`, `squfs genpattern --seed N --len L --out F`, `--via-qnex` flag for `write`/`read`/`sync`/`verify`.
+3) Reproducible VM harness on `ai.lan` (2 vCPU, 2 GiB RAM, 64 MiB qcow2, `-nic none`, no host dirs or passthrough):
+```sh
+./vm/orchestrate.sh   # downloads 6.1.0-50 kernel debs, builds initramfs+qnex.ko, runs tests + SysRq reset + recovery, exports logs, deletes VM
+```
+
+## 7. NOT Implemented (Explicit Limitations after R1–R2-02)
+1. DMA, zero-copy SPSC/MPMC rings, high-performance multi-threaded QNEXQMEM (`QNEX_FEAT_QMEM_MAP` is not claimed).
+2. VFS/mount, directories/inodes, root FS, snapshots, CAS deduplication, toric `T^N_L` representation, NASM optimizations.
+3. `2N+1` cluster, `NM+AB`, PQC transport, teleportation, NVMe/LTO tiering, LLM adaptation, GPU/ASIC.
+4. KASAN, UBSAN, and lockdep are not built into the stock Debian `6.1.0-50-amd64` kernel (`# CONFIG_... is not set`); available `slub_debug=FZPU`, `page_poison=1`, `init_on_alloc=1`, `DEBUG_LIST`, `FORTIFY_SOURCE`, `HARDENED_USERCOPY` were enabled.
+5. Performance on ramdisk/loop was neither measured nor claimed (functional verification only). Production readiness is not claimed.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "squfs_image.h"
 #include "squfs_crypto.h"
+#include "qnex_abi.h"
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -97,7 +99,26 @@ bool wal_header_all_zero(const WalTxnHeaderV1& h) {
 
 Image::~Image() { close(); }
 
+void Image::reset_info() {
+    info_ = OpenInfo{};
+}
+
 void Image::close() {
+    if (qfd_ >= 0) {
+        if (owner_id_ != 0) {
+            qnex_owner_req own{};
+            qnex_ioctl_release(qfd_, epoch_, owner_id_, own);
+            owner_id_ = 0;
+            epoch_ = 0;
+        }
+        if (blk_fd_ >= 0) {
+            qnex_stats_resp st{};
+            qnex_ioctl_detach(qfd_, st);
+        }
+        if (blk_fd_ >= 0) { ::close(blk_fd_); blk_fd_ = -1; }
+        ::close(qfd_);
+        qfd_ = -1;
+    }
     if (fd_ >= 0) { ::close(fd_); fd_ = -1; }
     writable_ = false;
 }
@@ -105,7 +126,7 @@ void Image::close() {
 int Image::create(const std::string& path, uint64_t total_bytes, const std::string& label, std::string& err) {
     struct stat st{};
     if (::stat(path.c_str(), &st) == 0) {
-        if (S_ISBLK(st.st_mode)) { err = "refused: block device is forbidden in increment-01"; return -EPERM; }
+        if (S_ISBLK(st.st_mode)) { err = "refused: block device is forbidden (use kvolinit via /dev/qnex in disposable VM)"; return -EPERM; }
         if (!S_ISREG(st.st_mode)) { err = "refused: target exists and is not a regular file"; return -EINVAL; }
         err = "refused: image already exists (use a new synthetic path)";
         return -EEXIST;
@@ -151,10 +172,9 @@ int Image::create(const std::string& path, uint64_t total_bytes, const std::stri
     return 0;
 }
 
-static SbStatus load_sb(int fd, uint64_t offset, uint64_t file_bytes, SuperblockV1& out) {
+static SbStatus load_sb(Image& img, uint64_t offset, uint64_t file_bytes, SuperblockV1& out) {
     uint8_t q[SQUFS_QUANTUM_BYTES];
-    ssize_t r = ::pread(fd, q, sizeof(q), static_cast<off_t>(offset));
-    if (r != static_cast<ssize_t>(sizeof(q))) return SbStatus::Corrupt;
+    if (img.read_at(offset, q, sizeof(q)) != 0) return SbStatus::Corrupt;
     std::memcpy(&out, q, sizeof(out));
     return validate_sb(out, file_bytes);
 }
@@ -162,11 +182,12 @@ static SbStatus load_sb(int fd, uint64_t offset, uint64_t file_bytes, Superblock
 int Image::open_common(const std::string& path, bool rw, std::string& err) {
     struct stat st{};
     if (::stat(path.c_str(), &st) != 0) { err = "image not found"; return -ENOENT; }
-    if (S_ISBLK(st.st_mode)) { err = "refused: block device is forbidden in increment-01"; return -EPERM; }
+    if (S_ISBLK(st.st_mode)) { err = "refused: block device requires --via-qnex inside disposable VM"; return -EPERM; }
     if (!S_ISREG(st.st_mode)) { err = "refused: not a regular file"; return -EINVAL; }
     int fd = ::open(path.c_str(), (rw ? O_RDWR : O_RDONLY) | O_CLOEXEC);
     if (fd < 0) { err = std::strerror(errno); return -errno; }
     close();
+    reset_info();
     fd_ = fd;
     writable_ = rw;
     uint64_t file_bytes = static_cast<uint64_t>(st.st_size);
@@ -177,8 +198,8 @@ int Image::open_common(const std::string& path, bool rw, std::string& err) {
         return -EINVAL;
     }
     SuperblockV1 prim{}, bak{};
-    info_.primary_status = load_sb(fd_, SQUFS_SB_OFFSET_PRIM, file_bytes, prim);
-    info_.backup_status = load_sb(fd_, SQUFS_SB_OFFSET_BAK, file_bytes, bak);
+    info_.primary_status = load_sb(*this, SQUFS_SB_OFFSET_PRIM, file_bytes, prim);
+    info_.backup_status = load_sb(*this, SQUFS_SB_OFFSET_BAK, file_bytes, bak);
     info_.used_backup = false;
     if (info_.primary_status == SbStatus::Ok) {
         info_.sb = prim;
@@ -203,21 +224,172 @@ int Image::open_ro(const std::string& path, std::string& err) {
     return open_common(path, false, err);
 }
 
+int Image::open_qnex_block(const std::string& blk_path, bool rw, bool allow_blank, std::string& err) {
+    struct stat st{};
+    if (::stat(blk_path.c_str(), &st) != 0) { err = "block device not found"; return -ENOENT; }
+    if (!S_ISBLK(st.st_mode)) { err = "open_qnex_block requires a block device"; return -EINVAL; }
+
+    close();
+    reset_info();
+    qfd_ = ::open(QNEX_DEV_PATH, O_RDWR | O_CLOEXEC);
+    if (qfd_ < 0) { err = std::string("open /dev/qnex failed: ") + std::strerror(errno); qfd_ = -1; return -errno; }
+
+    qnex_abi_hello hello{};
+    uint64_t req_feats = QNEX_FEAT_KERNEL_BLOCK_IO | QNEX_FEAT_EPOCH_OWNERSHIP | QNEX_FEAT_SQUFS01;
+    int rc = abi_negotiate_fd(qfd_, req_feats, hello);
+    if (rc != 0 || hello.active_data_path != QNEX_DATA_PATH_KERNEL ||
+        (hello.accepted_features & req_feats) != req_feats) {
+        err = "qnex-uapi v1.0 negotiation failed or KERNEL_BLOCK_IO unsupported";
+        close();
+        return rc != 0 ? rc : -EOPNOTSUPP;
+    }
+
+    blk_fd_ = ::open(blk_path.c_str(), (rw ? O_RDWR : O_RDONLY) | O_CLOEXEC);
+    if (blk_fd_ < 0) { err = std::strerror(errno); close(); return -errno; }
+
+    qnex_attach_req att{};
+    rc = qnex_ioctl_attach(qfd_, blk_fd_, att);
+    if (rc != 0) {
+        err = "QNEX_IOC_ATTACH refused device (only synthetic loop/ram/virtio allowed)";
+        close();
+        return rc;
+    }
+
+    uint64_t file_bytes = att.total_bytes;
+    if (file_bytes < SQUFS_DATA_OFFSET + SQUFS_MIN_EXTENTS * SQUFS_EXTENT_BYTES ||
+        (file_bytes % SQUFS_EXTENT_BYTES) != 0) {
+        err = "synthetic device size invalid for SQUFS01";
+        close();
+        return -EINVAL;
+    }
+
+    writable_ = rw;
+    if (rw) {
+        qnex_owner_req own{};
+        rc = qnex_ioctl_acquire(qfd_, 0xffffffffu, own);
+        if (rc != 0) {
+            err = "QNEX_IOC_ACQUIRE failed";
+            close();
+            return rc;
+        }
+        epoch_ = own.new_epoch;
+        owner_id_ = own.owner_id;
+    }
+
+    SuperblockV1 prim{}, bak{};
+    info_.primary_status = load_sb(*this, SQUFS_SB_OFFSET_PRIM, file_bytes, prim);
+    info_.backup_status = load_sb(*this, SQUFS_SB_OFFSET_BAK, file_bytes, bak);
+    info_.used_backup = false;
+    if (info_.primary_status == SbStatus::Ok) {
+        info_.sb = prim;
+    } else if (info_.backup_status == SbStatus::Ok) {
+        info_.sb = bak;
+        info_.used_backup = true;
+    } else if (!allow_blank) {
+        err = "no valid SQUFS01 superblock on synthetic block device";
+        close();
+        return -EIO;
+    }
+    info_.sb.total_bytes = info_.sb.total_bytes ? info_.sb.total_bytes : file_bytes;
+    info_.next_seq = static_cast<uint64_t>(info_.sb.seq ? info_.sb.seq : 1);
+    return 0;
+}
+
+int Image::init_superblocks(uint64_t total_bytes, const std::string& label, std::string& err) {
+    if (!writable_) { err = "not writable"; return -EPERM; }
+    if (total_bytes < SQUFS_DATA_OFFSET + SQUFS_MIN_EXTENTS * SQUFS_EXTENT_BYTES ||
+        (total_bytes % SQUFS_EXTENT_BYTES) != 0) {
+        err = "invalid total_bytes";
+        return -EINVAL;
+    }
+    SuperblockV1 sb{};
+    std::memcpy(sb.magic, SQUFS_MAGIC, 8);
+    sb.version = SQUFS_VERSION;
+    sb.quantum_bytes = SQUFS_QUANTUM_BYTES;
+    sb.extent_bytes = SQUFS_EXTENT_BYTES;
+    if (getrandom(sb.uuid, sizeof(sb.uuid), 0) != (ssize_t)sizeof(sb.uuid)) {
+        for (size_t i = 0; i < sizeof(sb.uuid); ++i) sb.uuid[i] = static_cast<uint8_t>(0x51 + i);
+    }
+    sb.total_bytes = total_bytes;
+    sb.wal_offset = SQUFS_WAL_OFFSET;
+    sb.wal_quanta = SQUFS_WAL_QUANTA;
+    sb.data_offset = SQUFS_DATA_OFFSET;
+    sb.extent_count = (total_bytes - SQUFS_DATA_OFFSET) / SQUFS_EXTENT_BYTES;
+    std::snprintf(sb.label, sizeof(sb.label), "%s", label.c_str());
+    sb.seq = 1;
+    seal_sb(sb);
+
+    uint8_t q[SQUFS_QUANTUM_BYTES]{};
+    std::memcpy(q, &sb, sizeof(sb));
+    if (write_at(SQUFS_SB_OFFSET_PRIM, q, sizeof(q)) != 0 ||
+        write_at(SQUFS_SB_OFFSET_BAK, q, sizeof(q)) != 0) {
+        err = "failed writing superblocks";
+        return -EIO;
+    }
+    std::memset(q, 0, sizeof(q));
+    uint64_t wal_bytes = static_cast<uint64_t>(SQUFS_WAL_QUANTA) * SQUFS_QUANTUM_BYTES;
+    for (uint64_t off = 0; off < wal_bytes; off += SQUFS_QUANTUM_BYTES) {
+        if (write_at(SQUFS_WAL_OFFSET + off, q, sizeof(q)) != 0) {
+            err = "failed zeroing WAL";
+            return -EIO;
+        }
+    }
+    if (sync() != 0) { err = "failed flush"; return -EIO; }
+    info_.sb = sb;
+    info_.primary_status = SbStatus::Ok;
+    info_.backup_status = SbStatus::Ok;
+    return 0;
+}
+
 int Image::read_at(uint64_t offset, void* buf, size_t len) {
-    if (fd_ < 0) return -EBADF;
     if (len == 0) return 0;
+    if (!buf) return -EINVAL;
+    if (qfd_ >= 0) {
+        if ((offset % SQUFS_QUANTUM_BYTES) != 0 || (len % SQUFS_QUANTUM_BYTES) != 0) return -EINVAL;
+        uint8_t* p = static_cast<uint8_t*>(buf);
+        size_t done = 0;
+        while (done < len) {
+            uint32_t chunk = static_cast<uint32_t>(std::min<uint64_t>(len - done, SQUFS_EXTENT_BYTES));
+            uint64_t ack = 0;
+            int rc = qnex_ioctl_io(qfd_, false, epoch_, owner_id_, offset + done, chunk, p + done, ack);
+            if (rc != 0) return rc;
+            done += chunk;
+        }
+        return 0;
+    }
+    if (fd_ < 0) return -EBADF;
     ssize_t r = ::pread(fd_, buf, len, static_cast<off_t>(offset));
     return r == static_cast<ssize_t>(len) ? 0 : -EIO;
 }
 
 int Image::write_at(uint64_t offset, const void* buf, size_t len) {
     if (!writable_) return -EPERM;
+    if (len == 0) return 0;
+    if (!buf) return -EINVAL;
+    if (qfd_ >= 0) {
+        if ((offset % SQUFS_QUANTUM_BYTES) != 0 || (len % SQUFS_QUANTUM_BYTES) != 0) return -EINVAL;
+        const uint8_t* p = static_cast<const uint8_t*>(buf);
+        size_t done = 0;
+        while (done < len) {
+            uint32_t chunk = static_cast<uint32_t>(std::min<uint64_t>(len - done, SQUFS_EXTENT_BYTES));
+            uint64_t ack = 0;
+            int rc = qnex_ioctl_io(qfd_, true, epoch_, owner_id_, offset + done, chunk,
+                                   const_cast<uint8_t*>(p + done), ack);
+            if (rc != 0) return rc;
+            done += chunk;
+        }
+        return 0;
+    }
     ssize_t w = ::pwrite(fd_, buf, len, static_cast<off_t>(offset));
     return w == static_cast<ssize_t>(len) ? 0 : -EIO;
 }
 
 int Image::sync() {
     if (!writable_) return 0;
+    if (qfd_ >= 0) {
+        qnex_stats_resp st{};
+        return qnex_ioctl_sync(qfd_, st);
+    }
     return ::fdatasync(fd_) == 0 ? 0 : -EIO;
 }
 

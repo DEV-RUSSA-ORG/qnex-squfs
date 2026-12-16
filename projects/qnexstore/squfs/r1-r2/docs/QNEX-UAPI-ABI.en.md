@@ -28,6 +28,8 @@
 | 2 | `QNEX_FEAT_SQUFS01` | SQUFS01 (8K/64K) block layer | Yes |
 | 3 | `QNEX_FEAT_GOST_STREEBOG` | Hardware/kernel Streebog acceleration | Yes |
 | 4 | `QNEX_FEAT_PQC_LINK` | In-kernel PQC link context | No |
+| 5 | `QNEX_FEAT_KERNEL_BLOCK_IO` | Synchronous 8K/64K block I/O via `/dev/qnex` (increment 02, loop/ram/virtio only) | No (`qnex.ko`: yes) |
+| 6 | `QNEX_FEAT_EPOCH_OWNERSHIP` | Atomic CMPXCHG ownership acquire/transfer/release (increment 02) | No (`qnex.ko`: yes) |
 
 ## 4. IOCTLs
 - `QNEX_IOC_GET_ABI` = `_IOR('q', 0x01, struct qnex_abi_hello)` — query version and masks without activating a path.
@@ -39,8 +41,26 @@
 3. `accepted_features = requested_features & kernel_features`.
 4. `active_data_path = KERNEL` only if `QNEX_FEAT_QMEM_MAP` is set in `accepted_features`; otherwise `NONE`.
 
-## 6. Safe `qnex_skel` Skeleton
+## 6. Safe `qnex_skel` Skeleton (Increment 01)
 - Registers only misc device `/dev/qnex_skel` (mode `0600`).
 - Registers no block devices, opens no volumes, performs no disk I/O.
-- Built inside isolated Podman (`linux-headers-6.1.0-58-amd64`); never loaded into the host kernel.
 - Shared `kmod/qnex_skel_logic.h` logic is verified by the `test_abi_negotiation` contract test.
+
+## 7. Increment 02 Extension: `/dev/qnex` (`kmod/qnex.c`)
+In increment 02 `active_data_path = KERNEL` is set when `QNEX_FEAT_KERNEL_BLOCK_IO` is negotiated (without claiming `QNEX_FEAT_QMEM_MAP`).
+
+| Code | IOCTL | Struct | Purpose and errors |
+|---|---|---|---|
+| `0x10` | `QNEX_IOC_ATTACH` | `qnex_attach_req` | Exclusive attach of loop/ram/virtio by `blk_fd`. Other devices/files → `-EINVAL`/`-EOPNOTSUPP`; repeat → `-EBUSY` |
+| `0x11` | `QNEX_IOC_DETACH` | `qnex_stats_resp` | Detach by owner or when free; foreign ownership → `-EBUSY` |
+| `0x12` | `QNEX_IOC_ACQUIRE` | `qnex_owner_req` | Atomic `cmpxchg` capture; `epoch=0xffffffff` wildcard. Busy → `-EBUSY`; binds transferred token via `target_owner` |
+| `0x13` | `QNEX_IOC_TRANSFER` | `qnex_owner_req` | Transfer ownership (`QNEX_OWNER_NEW_TOKEN` or explicit token) with `epoch+1`. Stale → `-EACCES` |
+| `0x14` | `QNEX_IOC_RELEASE` | `qnex_owner_req` | Release ownership with `epoch+1`. Non-owner → `-EACCES` |
+| `0x15` | `QNEX_IOC_WRITE` | `qnex_io_req` | Write 8192/65536 B (8K RMW into 64K), `blkdev_issue_flush` → ACK (`ack_seq`). Stale → `-EACCES`; I/O/flush error → `-EIO` without ACK |
+| `0x16` | `QNEX_IOC_READ` | `qnex_io_req` | Read 8192/65536 B without ownership (for read-only verify) |
+| `0x17` | `QNEX_IOC_SYNC` | `qnex_stats_resp` | `blkdev_issue_flush` |
+| `0x18` | `QNEX_IOC_SET_FAULT` | `qnex_fault_req` | Inject `WRITE_EIO` / `FLUSH_EIO` / `READ_EIO` (VM tests only) |
+| `0x19` | `QNEX_IOC_HASH_STREEBOG` | `qnex_hash_req` | In-kernel Streebog-256 (`streebog_generic`), RFC 6986 byte order |
+| `0x1a` | `QNEX_IOC_GET_STATS` | `qnex_stats_resp` | `reads/writes/flushes/rejected_stale/io_errors` and raw `owner_epoch` |
+
+Closing an fd automatically releases its held ownership with an epoch increment. Details: `docs/ADR/ADR-107-kernel-data-path-epoch.en.md`.

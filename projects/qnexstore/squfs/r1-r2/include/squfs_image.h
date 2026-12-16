@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include "squfs01.h"
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -32,9 +33,15 @@ public:
     static int create(const std::string& path, uint64_t total_bytes, const std::string& label, std::string& err);
     int open_rw(const std::string& path, std::string& err);
     int open_ro(const std::string& path, std::string& err);
+    // Increment 02: attach a synthetic block device (loop/ram/virtio) exclusively through /dev/qnex.
+    int open_qnex_block(const std::string& blk_path, bool rw, bool allow_blank, std::string& err);
+    int init_superblocks(uint64_t total_bytes, const std::string& label, std::string& err);
     void close();
 
     int fd() const { return fd_; }
+    bool via_qnex() const { return qfd_ >= 0; }
+    uint32_t epoch() const { return epoch_; }
+    uint32_t owner_id() const { return owner_id_; }
     const OpenInfo& info() const { return info_; }
     bool writable() const { return writable_; }
 
@@ -44,7 +51,12 @@ public:
 
 private:
     int open_common(const std::string& path, bool rw, std::string& err);
+    void reset_info();
     int fd_ = -1;
+    int qfd_ = -1;
+    int blk_fd_ = -1;
+    uint32_t epoch_ = 0;
+    uint32_t owner_id_ = 0;
     bool writable_ = false;
     OpenInfo info_;
 };

@@ -24,10 +24,11 @@ static void usage(std::ostream& os) {
     os << "squfs (SQUFS01 Increment R1-R2-01, synthetic regular-file images only)\n"
        << "Usage:\n"
        << "  squfs mkimg <image> --size <bytes|KiB|MiB|GiB> [--label <text>]\n"
-       << "  squfs write <image> --offset <bytes> --file <input> [--len <8192|65536>] [--crash-at <1..8>]\n"
-       << "  squfs read <image> --offset <bytes> [--len <bytes>] [--out <file>]\n"
-       << "  squfs sync <image>\n"
-       << "  squfs verify <image> [--json]\n"
+       << "  squfs kvolinit <blkdev> --size <bytes|KiB|MiB|GiB> [--label <text>]   (disposable VM via /dev/qnex)\n"
+       << "  squfs write <image|blkdev> --offset <bytes> --file <input> [--len <8192|65536>] [--crash-at <1..8>] [--via-qnex]\n"
+       << "  squfs read <image|blkdev> --offset <bytes> [--len <bytes>] [--out <file>] [--via-qnex]\n"
+       << "  squfs sync <image|blkdev> [--via-qnex]\n"
+       << "  squfs verify <image|blkdev> [--json] [--via-qnex]\n"
        << "  squfs probe [--image <image>] [--system] [--sysfs-root <dir>] [--mountinfo <file>]\n"
        << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n";
 }
@@ -66,7 +67,7 @@ static std::map<std::string, std::string> parse_flags(int argc, char** argv, int
     for (int i = start; i < argc; ++i) {
         std::string k = argv[i];
         if (k.rfind("--", 0) != 0) { ok = false; return m; }
-        if (k == "--json" || k == "--system" || k == "--local") { m[k] = "1"; continue; }
+        if (k == "--json" || k == "--system" || k == "--local" || k == "--via-qnex") { m[k] = "1"; continue; }
         if (i + 1 >= argc) { ok = false; return m; }
         m[k] = argv[++i];
     }
@@ -90,6 +91,53 @@ static int cmd_mkimg(int argc, char** argv) {
     }
     std::cout << "created SQUFS01 image: " << argv[1] << " size=" << size
               << " quantum=" << SQUFS_QUANTUM_BYTES << " extent=" << SQUFS_EXTENT_BYTES << "\n";
+    return 0;
+}
+
+static int cmd_genpattern(int argc, char** argv) {
+    bool ok = false;
+    auto f = parse_flags(argc, argv, 1, ok);
+    uint64_t len = 0, seed = 1;
+    if (!ok || !f.count("--len") || !f.count("--out") ||
+        !parse_size(f["--len"], len) || (f.count("--seed") && !parse_u64(f["--seed"], seed))) {
+        std::cerr << "genpattern: --len <bytes> --out <file> [--seed <N>] required\n";
+        return 64;
+    }
+    std::vector<uint8_t> buf(len);
+    uint32_t x = static_cast<uint32_t>(seed ? seed : 0x9e3779b9u);
+    for (uint64_t i = 0; i < len; ++i) {
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+        buf[i] = static_cast<uint8_t>(x & 0xff);
+    }
+    if (f.count("--prefix")) {
+        const std::string& p = f["--prefix"];
+        std::memcpy(buf.data(), p.data(), std::min<uint64_t>(p.size(), len));
+    }
+    std::ofstream out(f["--out"], std::ios::binary);
+    out.write(reinterpret_cast<const char*>(buf.data()), static_cast<std::streamsize>(len));
+    return out ? 0 : 1;
+}
+
+static int cmd_kvolinit(int argc, char** argv) {
+    if (argc < 2) { usage(std::cerr); return 64; }
+    bool ok = false;
+    auto f = parse_flags(argc, argv, 2, ok);
+    uint64_t size = 0;
+    if (!ok || !f.count("--size") || !parse_size(f["--size"], size)) {
+        std::cerr << "kvolinit: invalid or missing --size\n";
+        return 64;
+    }
+    Image img;
+    std::string err;
+    int rc = img.open_qnex_block(argv[1], true, true, err);
+    if (rc != 0) { std::cerr << "kvolinit: " << err << " (rc=" << rc << ")\n"; return 1; }
+    if (size != img.info().sb.total_bytes) {
+        std::cerr << "kvolinit: --size " << size << " != device bytes " << img.info().sb.total_bytes << "\n";
+        return 64;
+    }
+    rc = img.init_superblocks(size, f.count("--label") ? f["--label"] : "squfs01-qnex", err);
+    if (rc != 0) { std::cerr << "kvolinit: " << err << "\n"; return 1; }
+    std::cout << "kvolinit ok: " << argv[1] << " bytes=" << size << " via /dev/qnex epoch=" << img.epoch() << "\n";
     return 0;
 }
 
@@ -119,7 +167,7 @@ static int cmd_write(int argc, char** argv) {
 
     Image img;
     std::string err;
-    int rc = img.open_rw(argv[1], err);
+    int rc = f.count("--via-qnex") ? img.open_qnex_block(argv[1], true, false, err) : img.open_rw(argv[1], err);
     if (rc != 0) { std::cerr << "write: " << err << "\n"; return 1; }
     WalEngine wal(img);
     int crash_at = f.count("--crash-at") ? std::atoi(f["--crash-at"].c_str()) : 0;
@@ -156,7 +204,8 @@ static int cmd_read(int argc, char** argv) {
     }
     Image img;
     std::string err;
-    if (img.open_ro(argv[1], err) != 0) { std::cerr << "read: " << err << "\n"; return 1; }
+    int orc = f.count("--via-qnex") ? img.open_qnex_block(argv[1], false, false, err) : img.open_ro(argv[1], err);
+    if (orc != 0) { std::cerr << "read: " << err << "\n"; return 1; }
     if (offset + len > img.info().sb.total_bytes) { std::cerr << "read: out of bounds\n"; return 1; }
     std::vector<uint8_t> buf(len);
     if (img.read_at(offset, buf.data(), len) != 0) { std::cerr << "read: I/O error\n"; return 1; }
@@ -171,9 +220,12 @@ static int cmd_read(int argc, char** argv) {
 
 static int cmd_sync(int argc, char** argv) {
     if (argc < 2) { usage(std::cerr); return 64; }
+    bool via_qnex = false;
+    for (int i = 2; i < argc; ++i) if (std::string(argv[i]) == "--via-qnex") via_qnex = true;
     Image img;
     std::string err;
-    if (img.open_rw(argv[1], err) != 0) { std::cerr << "sync: " << err << "\n"; return 1; }
+    int orc = via_qnex ? img.open_qnex_block(argv[1], true, false, err) : img.open_rw(argv[1], err);
+    if (orc != 0) { std::cerr << "sync: " << err << "\n"; return 1; }
     WalEngine wal(img);
     ReplayStats st{};
     int rc = wal.replay(&st);
@@ -187,9 +239,12 @@ static int cmd_sync(int argc, char** argv) {
 static int cmd_verify(int argc, char** argv) {
     if (argc < 2) { usage(std::cerr); return 64; }
     VerifyReport rep;
-    int rc = verify_image_ro(argv[1], rep);
-    bool json = false;
-    for (int i = 2; i < argc; ++i) if (std::string(argv[i]) == "--json") json = true;
+    bool json = false, via_qnex = false;
+    for (int i = 2; i < argc; ++i) {
+        if (std::string(argv[i]) == "--json") json = true;
+        if (std::string(argv[i]) == "--via-qnex") via_qnex = true;
+    }
+    int rc = verify_image_ro(argv[1], rep, via_qnex);
     if (json) {
         std::cout << rep.to_json();
     } else {
@@ -253,6 +308,8 @@ int main(int argc, char** argv) {
         --argc; ++argv;
     }
     if (cmd == "mkimg") return cmd_mkimg(argc, argv);
+    if (cmd == "kvolinit") return cmd_kvolinit(argc, argv);
+    if (cmd == "genpattern") return cmd_genpattern(argc, argv);
     if (cmd == "write") return cmd_write(argc, argv);
     if (cmd == "read") return cmd_read(argc, argv);
     if (cmd == "sync") return cmd_sync(argc, argv);

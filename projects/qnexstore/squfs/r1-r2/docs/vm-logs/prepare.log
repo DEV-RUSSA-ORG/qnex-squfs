@@ -1,0 +1,64 @@
+linux-image-6.1.0-50-amd64=6.1.176-1
+linux-headers-6.1.0-50-common=6.1.176-1
+linux-headers-6.1.0-50-amd64=6.1.176-1
+linux-kbuild-6.1=6.1.176-1
+linux-compiler-gcc-12-x86=6.1.176-1
+busybox-static=1:1.35.0-4+deb12u1+b1
+FETCH-DEBS-OK
+=== BUILD USER-SPACE (Debian 12 g++ 12.2.0) ===
+mkdir -p build
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_crypto.cpp -o build/squfs_crypto.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_image.cpp -o build/squfs_image.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_wal.cpp -o build/squfs_wal.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_verify.cpp -o build/squfs_verify.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_probe.cpp -o build/squfs_probe.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/qnex_abi.cpp -o build/qnex_abi.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP src/squfs_cli.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o -o build/squfs -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_streebog.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o -o build/test_streebog -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_geometry.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o -o build/test_geometry -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_superblock.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o -o build/test_superblock -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_wal_crash.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o -o build/test_wal_crash -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_corruption.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o -o build/test_corruption -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_probe.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o -o build/test_probe -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_abi_negotiation.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o -o build/test_abi_negotiation -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_qnex_kernel.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o -o build/test_qnex_kernel -lgcrypt
+ln -sf squfs build/squfs-probe
+ln -sf squfs build/squfs-verify
+=== BUILD KMOD AGAINST VM KERNEL 6.1.0-50-amd64 ===
+make: Entering directory '/work/src/kmod'
+make -C /lib/modules/6.1.0-50-amd64/build M=/work/src/kmod modules
+make[1]: Entering directory '/work/debs/extracted/usr/src/linux-headers-6.1.0-50-amd64'
+  CC [M]  /work/src/kmod/qnex_skel.o
+  CC [M]  /work/src/kmod/qnex.o
+  MODPOST /work/src/kmod/Module.symvers
+  CC [M]  /work/src/kmod/qnex.mod.o
+  LD [M]  /work/src/kmod/qnex.ko
+  BTF [M] /work/src/kmod/qnex.ko
+Skipping BTF generation for /work/src/kmod/qnex.ko due to unavailability of vmlinux
+  CC [M]  /work/src/kmod/qnex_skel.mod.o
+  LD [M]  /work/src/kmod/qnex_skel.ko
+  BTF [M] /work/src/kmod/qnex_skel.ko
+Skipping BTF generation for /work/src/kmod/qnex_skel.ko due to unavailability of vmlinux
+make[1]: Leaving directory '/work/debs/extracted/usr/src/linux-headers-6.1.0-50-amd64'
+make: Leaving directory '/work/src/kmod'
+Formatting '/mnt/array/qnex/squfs-r1r2-02/vm/data.qcow2', fmt=qcow2 cluster_size=65536 extended_l2=off compression_type=zlib size=67108864 lazy_refcounts=off refcount_bits=16
+image: /mnt/array/qnex/squfs-r1r2-02/vm/data.qcow2
+file format: qcow2
+virtual size: 64 MiB (67108864 bytes)
+disk size: 196 KiB
+cluster_size: 65536
+Format specific information:
+    compat: 1.1
+    compression type: zlib
+    lazy refcounts: false
+    refcount bits: 16
+    corrupt: false
+    extended l2: false
+Child node '/file':
+    filename: /mnt/array/qnex/squfs-r1r2-02/vm/data.qcow2
+    protocol type: file
+    file length: 192 KiB (197120 bytes)
+    disk size: 196 KiB
+    Format specific information:
+        extent size hint: 1048576
+PREPARE-VM-OK
