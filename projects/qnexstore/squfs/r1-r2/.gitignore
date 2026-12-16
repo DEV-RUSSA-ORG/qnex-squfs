@@ -7,5 +7,13 @@ kmod/.*.cmd
 kmod/Module.symvers
 kmod/modules.order
 kmod/.tmp_versions/
+vm/selftest/*.o
+vm/selftest/*.ko
+vm/selftest/*.mod
+vm/selftest/*.mod.c
+vm/selftest/.*.cmd
+vm/selftest/Module.symvers
+vm/selftest/modules.order
+vm/selftest/.tmp_versions/
 core
 core.*

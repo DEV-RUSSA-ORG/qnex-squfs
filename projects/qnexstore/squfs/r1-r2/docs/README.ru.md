@@ -48,9 +48,15 @@ make -j"$(nproc)" all          # сборка build/squfs, build/squfs-probe, bu
 ./vm/orchestrate.sh   # скачивает .deb ядра 6.1.0-50, собирает initramfs+qnex.ko, гоняет тесты + SysRq reset + recovery, экспортирует логи и удаляет ВМ
 ```
 
-## 7. НЕ реализовано (явные ограничения после R1–R2-02)
+## 7. Инкремент R1–R2-03: отладочное ядро (KASAN/UBSAN/lockdep) и матрица 8×3 сбоя WAL
+1) Офлайн-сборка ядра `6.1.176-qnex-kasan` из проверенных GPG+SHA256 исходников Debian `linux-source-6.1` (`6.1.176-1`, та же база, что у `6.1.0-50-amd64`) в Podman-контейнере на `ai.lan` (`--cpus=4 --memory=8g`, `--network=none` при компиляции; `vm/kernel-debug.config`, ADR-108).
+2) Изолированная загрузка `qnex.mode=selftest` (`vm/selftest/qnex_debug_selftest.c`, только с `arm=1`) доказывает срабатывание KASAN, UBSAN (shift + bounds) и lockdep; её журнал `selftest-serial.log` отделён от основного прогона.
+3) Основная загрузка `qnex.mode=main`: регрессия ABI/владения, гонка захвата 4×2000 (8000 операций) и гонка 4 потоков с реальным 8-КиБ I/O (1000 транзакций), 10 циклов `rmmod/insmod`, loop-тест и матрица **8 точек сбоя WAL × 3 повтора = 24** жёстких SysRq-сброса ВМ через `/dev/qnex` (`tests/test_wal_vm.cpp`) с проверкой неизменности образа при read-only `verify` и идемпотентности replay.
+4) Воспроизведение: `./vm/orchestrate.sh` (с `devpc000`; экспортирует `logs/*` в `build/vm-logs/`, затем удаляет ВМ, overlay, дерево сборки ядра и временные образы контейнеров на `ai.lan`).
+
+## 8. НЕ реализовано (явные ограничения после R1–R2-03)
 1. DMA, zero-copy SPSC/MPMC кольца, многопоточный высокопроизводительный QNEXQMEM (`QNEX_FEAT_QMEM_MAP` не заявляется).
 2. VFS/mount, каталоги/inode, root FS, снапшоты, CAS-дедупликация, торовое представление `T^N_L`, NASM-оптимизации.
 3. Кластер `2N+1`, `NM+AB`, PQC-транспорт, телепортация, тиринг LTO/NVMe, LLM-адаптация, GPU/ASIC.
-4. KASAN, UBSAN и lockdep не собраны в стоковом ядре Debian `6.1.0-50-amd64` (`# CONFIG_... is not set`); применены доступные `slub_debug=FZPU`, `page_poison=1`, `init_on_alloc=1`, `DEBUG_LIST`, `FORTIFY_SOURCE`, `HARDENED_USERCOPY`.
-5. Производительность на ramdisk/loop не измерялась и не заявляется (только функциональная проверка). Production readiness не заявляется.
+4. `CONFIG_DEBUG_INFO`/`DEBUG_INFO_BTF` отключены в тестовом ядре ради лимита 4 CPU / 8 ГиБ; `DEBUG_PAGEALLOC` несовместим с KASAN в Kconfig 6.1 (замещён `PAGE_POISONING` + `slub_debug=FZPU` + KASAN). KCSAN и `FAULT_INJECTION` не включались.
+5. Производительность на ramdisk/loop/qcow2 не измерялась и не заявляется (только функциональная проверка под санитайзерами). Production readiness не заявляется.

@@ -64,3 +64,5 @@
 | `0x1a` | `QNEX_IOC_GET_STATS` | `qnex_stats_resp` | Счётчики `reads/writes/flushes/rejected_stale/io_errors` и сырое `owner_epoch` |
 
 При закрытии дескриптора ядро автоматически освобождает принадлежащее ему владение с инкрементом эпохи. Подробности — `docs/ADR/ADR-107-kernel-data-path-epoch.ru.md`.
+
+В инкременте 03 ABI v1.0 не изменялся; контрактные, негативные, многопоточные и 8×3 crash/recovery испытания повторены на ядре `6.1.176-qnex-kasan` с активными KASAN, UBSAN и lockdep (`docs/ADR/ADR-108-debug-kernel-and-8x3-wal-reset-matrix.ru.md`).

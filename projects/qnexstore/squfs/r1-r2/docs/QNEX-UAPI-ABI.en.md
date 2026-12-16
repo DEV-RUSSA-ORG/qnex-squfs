@@ -64,3 +64,5 @@ In increment 02 `active_data_path = KERNEL` is set when `QNEX_FEAT_KERNEL_BLOCK_
 | `0x1a` | `QNEX_IOC_GET_STATS` | `qnex_stats_resp` | `reads/writes/flushes/rejected_stale/io_errors` and raw `owner_epoch` |
 
 Closing an fd automatically releases its held ownership with an epoch increment. Details: `docs/ADR/ADR-107-kernel-data-path-epoch.en.md`.
+
+In Increment 03 ABI v1.0 is unchanged; contract, negative, multithreaded, and 8×3 crash/recovery tests were repeated on the `6.1.176-qnex-kasan` kernel with active KASAN, UBSAN, and lockdep (`docs/ADR/ADR-108-debug-kernel-and-8x3-wal-reset-matrix.en.md`).

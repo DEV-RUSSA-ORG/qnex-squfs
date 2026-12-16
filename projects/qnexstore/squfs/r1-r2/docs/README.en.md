@@ -48,9 +48,15 @@ make -j"$(nproc)" all          # build build/squfs, build/squfs-probe, build/squ
 ./vm/orchestrate.sh   # downloads 6.1.0-50 kernel debs, builds initramfs+qnex.ko, runs tests + SysRq reset + recovery, exports logs, deletes VM
 ```
 
-## 7. NOT Implemented (Explicit Limitations after R1–R2-02)
+## 7. Increment R1–R2-03: Debug Kernel (KASAN/UBSAN/lockdep) and 8×3 WAL Crash Matrix
+1) Offline build of `6.1.176-qnex-kasan` from GPG+SHA256-verified Debian `linux-source-6.1` (`6.1.176-1`, same base as `6.1.0-50-amd64`) inside a Podman container on `ai.lan` (`--cpus=4 --memory=8g`, `--network=none` during compilation; `vm/kernel-debug.config`, ADR-108).
+2) Isolated `qnex.mode=selftest` boot (`vm/selftest/qnex_debug_selftest.c`, requires `arm=1`) proves KASAN, UBSAN (shift + bounds), and lockdep detection; its `selftest-serial.log` is kept separate from the main run.
+3) Main `qnex.mode=main` boot: ABI/ownership regression, 4×2000 acquire race (8,000 ops) and 4-thread real 8-KiB I/O race (1,000 txns), 10 `rmmod/insmod` cycles, loop test, and an **8 WAL fault points × 3 repeats = 24** hard SysRq VM reset matrix via `/dev/qnex` (`tests/test_wal_vm.cpp`), checking read-only `verify` immutability and replay idempotence.
+4) Reproduce: `./vm/orchestrate.sh` (from `devpc000`; exports `logs/*` to `build/vm-logs/`, then deletes the VM, overlays, kernel build tree, and temporary container images on `ai.lan`).
+
+## 8. NOT Implemented (Explicit Limitations after R1–R2-03)
 1. DMA, zero-copy SPSC/MPMC rings, high-performance multi-threaded QNEXQMEM (`QNEX_FEAT_QMEM_MAP` is not claimed).
 2. VFS/mount, directories/inodes, root FS, snapshots, CAS deduplication, toric `T^N_L` representation, NASM optimizations.
 3. `2N+1` cluster, `NM+AB`, PQC transport, teleportation, NVMe/LTO tiering, LLM adaptation, GPU/ASIC.
-4. KASAN, UBSAN, and lockdep are not built into the stock Debian `6.1.0-50-amd64` kernel (`# CONFIG_... is not set`); available `slub_debug=FZPU`, `page_poison=1`, `init_on_alloc=1`, `DEBUG_LIST`, `FORTIFY_SOURCE`, `HARDENED_USERCOPY` were enabled.
-5. Performance on ramdisk/loop was neither measured nor claimed (functional verification only). Production readiness is not claimed.
+4. `CONFIG_DEBUG_INFO`/`DEBUG_INFO_BTF` are disabled in the test kernel to fit the 4-CPU / 8-GiB limit; `DEBUG_PAGEALLOC` is Kconfig-incompatible with KASAN in 6.1 (superseded by `PAGE_POISONING` + `slub_debug=FZPU` + KASAN). KCSAN and `FAULT_INJECTION` were not enabled.
+5. Performance on ramdisk/loop/qcow2 was neither measured nor claimed (functional verification under sanitizers only). Production readiness is not claimed.

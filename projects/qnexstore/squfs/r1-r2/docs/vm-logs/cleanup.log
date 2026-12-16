@@ -1,1 +1,2 @@
-VM-AND-OVERLAY-DELETED: /mnt/array/qnex/squfs-r1r2-02 removed; host kernel/devices untouched
+HOST-KERNEL: 6.8.0-155-generic
+VM-OVERLAY-KERNEL-TREE-CACHE-AND-CONTAINERS-DELETED: /mnt/array/qnex/squfs-r1r2-03 and /mnt/array/qnex/squfs-r1r2-03-kcache removed; host kernel/devices untouched

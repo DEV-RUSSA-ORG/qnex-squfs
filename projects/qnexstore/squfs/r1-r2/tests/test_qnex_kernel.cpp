@@ -218,20 +218,21 @@ static void test_fault_and_roundtrip(const char* blk) {
 
 static void test_acquire_race() {
     const int nthreads = 4;
+    const int iters = 2000;
     std::atomic<int> wins{0};
     std::atomic<int> busy{0};
     std::vector<std::thread> ths;
     for (int t = 0; t < nthreads; ++t) {
         ths.emplace_back([&] {
             int fd = open_qnex();
-            for (int i = 0; i < 200; ++i) {
+            for (int i = 0; i < iters; ++i) {
                 qnex_owner_req o{};
                 int rc = qnex_ioctl_acquire(fd, 0xffffffffu, o);
                 if (rc == 0) {
                     wins.fetch_add(1);
                     qnex_owner_req r{};
                     CHECK(qnex_ioctl_release(fd, o.new_epoch, o.owner_id, r) == 0);
-                } else if (rc == -EBUSY) {
+                } else if (rc == -EBUSY || rc == -EAGAIN) {
                     busy.fetch_add(1);
                 } else {
                     CHECK(false);
@@ -241,9 +242,70 @@ static void test_acquire_race() {
         });
     }
     for (auto& th : ths) th.join();
-    CHECK(wins.load() + busy.load() == nthreads * 200);
+    CHECK(wins.load() + busy.load() == nthreads * iters);
     CHECK(wins.load() > 0);
-    std::cout << "ok: 4-thread CMPXCHG acquire/release race (800 ops): wins=" << wins.load() << " busy=" << busy.load() << "\n";
+    std::cout << "ok: 4-thread CMPXCHG acquire/release race (" << (nthreads * iters) << " ops): wins="
+              << wins.load() << " busy=" << busy.load() << "\n";
+}
+
+static void test_concurrent_io_race(const char* blk) {
+    const int nthreads = 4;
+    const int iters = 250;
+    int bfd = ::open(blk, O_RDWR | O_CLOEXEC);
+    CHECK(bfd >= 0);
+    int main_fd = open_qnex();
+    qnex_abi_hello h{};
+    CHECK(abi_negotiate_fd(main_fd, QNEX_FEAT_KERNEL_BLOCK_IO | QNEX_FEAT_EPOCH_OWNERSHIP, h) == 0);
+    qnex_attach_req att{};
+    CHECK(qnex_ioctl_attach(main_fd, bfd, att) == 0);
+    qnex_stats_resp st_before{};
+    CHECK(qnex_ioctl_stats(main_fd, st_before) == 0);
+
+    std::vector<std::thread> ths;
+    for (int t = 0; t < nthreads; ++t) {
+        ths.emplace_back([&, t] {
+            int fd = open_qnex();
+            uint64_t off = SQUFS_DATA_OFFSET + static_cast<uint64_t>(1 + t) * SQUFS_EXTENT_BYTES + 2 * SQUFS_QUANTUM_BYTES;
+            uint8_t q[SQUFS_QUANTUM_BYTES], rd[SQUFS_QUANTUM_BYTES];
+            for (int i = 0; i < iters; ++i) {
+                qnex_owner_req o{};
+                while (true) {
+                    int rc = qnex_ioctl_acquire(fd, 0xffffffffu, o);
+                    if (rc == 0) break;
+                    CHECK(rc == -EBUSY || rc == -EAGAIN);
+                }
+                uint32_t seed = 500000 + static_cast<uint32_t>(t) * 10000 + static_cast<uint32_t>(i);
+                fill_pattern(q, sizeof(q), seed);
+                uint64_t ack = 0;
+                CHECK(qnex_ioctl_io(fd, true, o.new_epoch, o.owner_id, off, SQUFS_QUANTUM_BYTES, q, ack) == 0);
+                CHECK(qnex_ioctl_io(fd, false, 0, 0, off, SQUFS_QUANTUM_BYTES, rd, ack) == 0);
+                CHECK(std::memcmp(q, rd, sizeof(q)) == 0);
+                qnex_owner_req rel{};
+                CHECK(qnex_ioctl_release(fd, o.new_epoch, o.owner_id, rel) == 0);
+            }
+            ::close(fd);
+        });
+    }
+    for (auto& th : ths) th.join();
+
+    for (int t = 0; t < nthreads; ++t) {
+        uint64_t off = SQUFS_DATA_OFFSET + static_cast<uint64_t>(1 + t) * SQUFS_EXTENT_BYTES + 2 * SQUFS_QUANTUM_BYTES;
+        uint8_t rd[SQUFS_QUANTUM_BYTES], exp[SQUFS_QUANTUM_BYTES];
+        uint64_t ack = 0;
+        CHECK(qnex_ioctl_io(main_fd, false, 0, 0, off, SQUFS_QUANTUM_BYTES, rd, ack) == 0);
+        fill_pattern(exp, sizeof(exp), 500000 + static_cast<uint32_t>(t) * 10000 + static_cast<uint32_t>(iters - 1));
+        CHECK(std::memcmp(rd, exp, sizeof(rd)) == 0);
+    }
+    qnex_stats_resp st{};
+    CHECK(qnex_ioctl_stats(main_fd, st) == 0);
+    CHECK(st.writes - st_before.writes >= static_cast<uint64_t>(nthreads * iters));
+    CHECK(st.rejected_stale == st_before.rejected_stale);
+    CHECK(st.io_errors == st_before.io_errors);
+    CHECK(qnex_ioctl_detach(main_fd, st) == 0);
+    ::close(main_fd);
+    ::close(bfd);
+    std::cout << "ok: 4-thread concurrent acquire + 8K write/read + release race (" << (nthreads * iters)
+              << " txns, 0 stale, 0 io_errors)\n";
 }
 
 static void test_squfs01_over_qnex(const char* blk, uint64_t bytes) {
@@ -269,6 +331,7 @@ int main(int argc, char** argv) {
     test_fault_and_roundtrip("/dev/vda");
     test_fault_and_roundtrip("/dev/ram0");
     test_acquire_race();
+    test_concurrent_io_race("/dev/vda");
     test_squfs01_over_qnex("/dev/vda", 64ULL * 1024 * 1024);
     std::cout << "ALL-QNEX-KERNEL-TESTS-PASS\n";
     return 0;

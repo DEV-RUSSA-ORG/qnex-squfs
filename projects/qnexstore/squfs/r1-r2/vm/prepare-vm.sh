@@ -1,66 +1,69 @@
 #!/usr/bin/env bash
-# Runs on ai.lan as sarm. Prepares an isolated disposable VM without touching host packages or /boot.
+# Runs on ai.lan as sarm. Prepares an isolated disposable VM using the custom KASAN/UBSAN/lockdep kernel.
 set -euo pipefail
-WORK=/mnt/array/qnex/squfs-r1r2-02
+WORK=/mnt/array/qnex/squfs-r1r2-03
 SRC="$WORK/src"
 EX="$WORK/debs/extracted"
 BUILD="$WORK/build"
 ROOTFS="$WORK/rootfs"
 VM="$WORK/vm"
+TREE="$WORK/ksrc/linux-6.1.176"
+KREL=$(cat "$VM/kernelrelease")
 
-rm -rf "$ROOTFS" "$VM"
-mkdir -p "$BUILD" "$ROOTFS"/{bin,sbin,proc,sys,dev,tmp,etc,lib/modules} "$VM"
-cp "$EX/boot/vmlinuz-6.1.0-50-amd64" "$VM/vmlinuz"
-cp "$EX/boot/config-6.1.0-50-amd64" "$ROOTFS/etc/kernel-config"
+rm -rf "$ROOTFS" "$BUILD"
+mkdir -p "$BUILD" "$ROOTFS"/{bin,sbin,proc,sys,dev,tmp,etc,lib/modules} "$VM" "$WORK/logs"
+cp "$VM/kernel.config" "$ROOTFS/etc/kernel-config"
+cp "$WORK/logs/kernel-config-6.1.176-qnex-kasan" "$WORK/logs/kernel-config.used"
 
-for f in virtio/virtio.ko virtio/virtio_ring.ko \
-         virtio/virtio_pci_legacy_dev.ko virtio/virtio_pci_modern_dev.ko virtio/virtio_pci.ko \
-         block/virtio_blk.ko block/brd.ko block/loop.ko; do
-    cp "$EX/lib/modules/6.1.0-50-amd64/kernel/drivers/$f" "$ROOTFS/lib/modules/"
+for m in virtio virtio_ring virtio_pci_modern_dev virtio_pci_legacy_dev virtio_pci virtio_blk brd loop streebog_generic; do
+    cp "$WORK/kmods/$m.ko" "$ROOTFS/lib/modules/"
 done
-cp "$EX/lib/modules/6.1.0-50-amd64/kernel/crypto/streebog_generic.ko" "$ROOTFS/lib/modules/"
 cp "$EX/bin/busybox" "$ROOTFS/bin/busybox"
 chmod +x "$ROOTFS/bin/busybox"
 for app in sh mount insmod rmmod lsmod losetup dd head grep cat ls cmp sync poweroff dmesg sleep; do
     ln -sf busybox "$ROOTFS/bin/$app"
 done
 
-IMAGE="localhost/squfs-r1r2-builder:debian12"
-podman image exists "$IMAGE" || podman build -t "$IMAGE" -f "$SRC/tests/Containerfile" "$SRC/tests"
+IMAGE="localhost/squfs-r1r2-vm-builder:debian12"
+podman build -t "$IMAGE" -f "$SRC/vm/Containerfile.vm" "$SRC/vm"
 
-podman run --rm --network=none -v "$WORK:/work:Z" -w /work/src "$IMAGE" bash -c '
+podman run --rm --network=none --cpus=4 --memory=8g -v "$WORK:/work:Z" -w /work/src "$IMAGE" bash -c "
     set -euo pipefail
-    KHDR=/work/debs/extracted/usr/src/linux-headers-6.1.0-50-amd64
-    ln -sfn /work/debs/extracted/usr/src/linux-headers-6.1.0-50-common /usr/src/linux-headers-6.1.0-50-common
-    ln -sfn "$KHDR" /usr/src/linux-headers-6.1.0-50-amd64
-    mkdir -p /lib/modules/6.1.0-50-amd64
-    ln -sfn "$KHDR" /lib/modules/6.1.0-50-amd64/build
-    echo "=== BUILD USER-SPACE (Debian 12 g++ 12.2.0) ==="
-    rm -rf build
-    make -j"$(nproc)" all
-    echo "=== BUILD KMOD AGAINST VM KERNEL 6.1.0-50-amd64 ==="
-    make -C kmod KDIR=/lib/modules/6.1.0-50-amd64/build
-    cp kmod/qnex.ko kmod/qnex_skel.ko /work/build/
-    cp build/squfs build/test_qnex_kernel /work/build/
+    echo '=== BUILD USER-SPACE (Debian 12 g++ 12.2.0) ==='
+    make -j4 all
+    echo '=== BUILD KMOD AGAINST CUSTOM VM KERNEL $KREL ==='
+    make -C kmod KDIR=/work/ksrc/linux-6.1.176 CC=gcc-12 HOSTCC=gcc-12
+    make -C vm/selftest KDIR=/work/ksrc/linux-6.1.176 CC=gcc-12 HOSTCC=gcc-12
+    if grep -q 'undefined!' kmod/.qnex.ko.cmd vm/selftest/.*.cmd 2>/dev/null; then
+        echo 'FATAL: undefined symbols in module build' >&2
+        exit 1
+    fi
+    cp kmod/qnex.ko kmod/qnex_skel.ko vm/selftest/qnex_debug_selftest.ko /work/build/
+    cp build/squfs build/test_qnex_kernel build/test_wal_vm /work/build/
     {
-        echo "QEMU version: recorded on ai.lan host in logs/qemu-version.txt"
+        echo 'QEMU version: recorded on ai.lan host in logs/qemu-version.txt'
         g++ --version | head -1
-        dpkg-query -W libgcrypt20-dev
-        echo "VM kernel: 6.1.0-50-amd64 (6.1.176-1)"
-        strings /work/build/qnex.ko | grep -E "^vermagic=|^description=" || true
+        dpkg-query -W libgcrypt20-dev gcc-12 make
+        echo \"VM kernel: $KREL (Debian linux-source-6.1 6.1.176-1 + vm/kernel-debug.config)\"
+        for ko in /work/build/qnex.ko /work/build/qnex_debug_selftest.ko; do
+            echo \"--- \$ko ---\"
+            strings \"\$ko\" | grep -E '^vermagic=|^description=' || true
+        done
+        echo '--- modversions check ---'
+        modprobe --dump-modversions /work/build/qnex.ko | head -5 || true
     } > /work/build/versions.txt
-'
+"
 
-cp "$BUILD/squfs" "$BUILD/test_qnex_kernel" "$BUILD/qnex.ko" "$ROOTFS/"
+cp "$BUILD/squfs" "$BUILD/test_qnex_kernel" "$BUILD/test_wal_vm" "$BUILD/qnex.ko" "$BUILD/qnex_debug_selftest.ko" "$ROOTFS/"
 ln -sf squfs "$ROOTFS/squfs-probe"
 ln -sf squfs "$ROOTFS/squfs-verify"
 cp "$SRC/vm/init.sh" "$ROOTFS/init"
-chmod +x "$ROOTFS/init" "$ROOTFS/squfs" "$ROOTFS/test_qnex_kernel"
+cp "$SRC/vm/init-selftest.sh" "$ROOTFS/init-selftest.sh"
+chmod +x "$ROOTFS/init" "$ROOTFS/init-selftest.sh" "$ROOTFS/squfs" "$ROOTFS/test_qnex_kernel" "$ROOTFS/test_wal_vm"
 
-# Copy required shared libraries into initramfs
-podman run --rm --network=none -v "$WORK:/work:Z" "$IMAGE" bash -c '
+podman run --rm --network=none --cpus=4 --memory=8g -v "$WORK:/work:Z" "$IMAGE" bash -c '
     set -euo pipefail
-    for b in /work/rootfs/squfs /work/rootfs/test_qnex_kernel; do
+    for b in /work/rootfs/squfs /work/rootfs/test_qnex_kernel /work/rootfs/test_wal_vm; do
         for lib in $(ldd "$b" | awk "/=> \// {print \$3}"); do
             dest="/work/rootfs${lib}"
             mkdir -p "$(dirname "$dest")"
@@ -74,8 +77,8 @@ podman run --rm --network=none -v "$WORK:/work:Z" "$IMAGE" bash -c '
 
 (cd "$ROOTFS" && find . | cpio -o -H newc --quiet | gzip -9 > "$VM/initramfs.cpio.gz")
 
-# Fresh disposable 64 MiB qcow2 data disk (never a base image)
-rm -f "$VM/data.qcow2"
+rm -f "$VM/data.qcow2" "$VM/selftest.qcow2"
+qemu-img create -f qcow2 "$VM/selftest.qcow2" 64M
 qemu-img create -f qcow2 "$VM/data.qcow2" 64M
 qemu-img info "$VM/data.qcow2"
 echo "PREPARE-VM-OK"
