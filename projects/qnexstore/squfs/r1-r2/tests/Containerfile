@@ -1,0 +1,4 @@
+FROM docker.io/library/debian:12-slim
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    g++ make libgcrypt20-dev linux-headers-amd64 nasm ca-certificates \
+    && rm -rf /var/lib/apt/lists/*

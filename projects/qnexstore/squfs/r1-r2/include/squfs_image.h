@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+#include "squfs01.h"
+#include <string>
+#include <vector>
+
+namespace squfs {
+
+enum class SbStatus { Ok, Corrupt, BadVersion, BadGeometry };
+
+struct OpenInfo {
+    SuperblockV1 sb{};
+    bool used_backup = false;
+    SbStatus primary_status = SbStatus::Corrupt;
+    SbStatus backup_status = SbStatus::Corrupt;
+    uint64_t next_seq = 1;
+};
+
+void seal_sb(SuperblockV1& sb);
+SbStatus validate_sb(const SuperblockV1& sb, uint64_t file_bytes);
+void seal_wal_header(WalTxnHeaderV1& h);
+bool validate_wal_header(const WalTxnHeaderV1& h);
+bool wal_header_all_zero(const WalTxnHeaderV1& h);
+
+class Image {
+public:
+    Image() = default;
+    ~Image();
+    Image(const Image&) = delete;
+    Image& operator=(const Image&) = delete;
+
+    static int create(const std::string& path, uint64_t total_bytes, const std::string& label, std::string& err);
+    int open_rw(const std::string& path, std::string& err);
+    int open_ro(const std::string& path, std::string& err);
+    void close();
+
+    int fd() const { return fd_; }
+    const OpenInfo& info() const { return info_; }
+    bool writable() const { return writable_; }
+
+    int read_at(uint64_t offset, void* buf, size_t len);
+    int write_at(uint64_t offset, const void* buf, size_t len);
+    int sync();
+
+private:
+    int open_common(const std::string& path, bool rw, std::string& err);
+    int fd_ = -1;
+    bool writable_ = false;
+    OpenInfo info_;
+};
+
+} // namespace squfs

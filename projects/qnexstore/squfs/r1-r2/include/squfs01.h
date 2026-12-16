@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0
+// SQUFS01 on-disk format (Increment R1-R2-01): strict 8 KiB quantum / 64 KiB extent geometry.
+#pragma once
+#include <cstdint>
+#include <cstddef>
+
+namespace squfs {
+
+constexpr uint8_t  SQUFS_MAGIC[8]        = {'S','Q','U','F','S','0','1','\0'};
+constexpr uint8_t  SQUFS_WAL_MAGIC[8]    = {'S','Q','U','F','S','W','1','\0'};
+constexpr uint32_t SQUFS_VERSION         = 1;
+constexpr uint32_t SQUFS_QUANTUM_BYTES   = 8192;
+constexpr uint32_t SQUFS_EXTENT_BYTES    = 65536;
+constexpr uint32_t SQUFS_QUANTA_PER_EXT  = SQUFS_EXTENT_BYTES / SQUFS_QUANTUM_BYTES;
+constexpr uint32_t SQUFS_SB_OFFSET_PRIM  = 0;
+constexpr uint32_t SQUFS_SB_OFFSET_BAK   = SQUFS_EXTENT_BYTES;
+constexpr uint32_t SQUFS_WAL_OFFSET      = 2 * SQUFS_EXTENT_BYTES;
+constexpr uint32_t SQUFS_WAL_QUANTA      = 64;
+constexpr uint32_t SQUFS_WAL_TXN_QUANTA  = 1 + SQUFS_QUANTA_PER_EXT;
+constexpr uint32_t SQUFS_WAL_MAX_TXN     = SQUFS_WAL_QUANTA / SQUFS_WAL_TXN_QUANTA;
+constexpr uint64_t SQUFS_DATA_OFFSET     = SQUFS_WAL_OFFSET + (uint64_t)SQUFS_WAL_QUANTA * SQUFS_QUANTUM_BYTES;
+constexpr uint64_t SQUFS_MIN_EXTENTS     = 8;
+
+constexpr uint32_t WAL_ST_EMPTY     = 0;
+constexpr uint32_t WAL_ST_PREPARED  = 1;
+constexpr uint32_t WAL_ST_COMMITTED = 2;
+constexpr uint32_t WAL_ST_APPLIED   = 3;
+
+struct __attribute__((packed)) SuperblockV1 {
+    uint8_t  magic[8];
+    uint32_t version;
+    uint32_t quantum_bytes;
+    uint32_t extent_bytes;
+    uint32_t header_crc32c;
+    uint8_t  uuid[16];
+    uint64_t total_bytes;
+    uint64_t wal_offset;
+    uint32_t wal_quanta;
+    uint32_t reserved0;
+    uint64_t data_offset;
+    uint64_t extent_count;
+    char     label[32];
+    uint32_t seq;
+    uint32_t reserved_geom[8];
+    uint8_t  secded;
+    uint8_t  reserved1[11];
+    uint8_t  streebog256[32];
+    uint8_t  reserved2[2048 - 192];
+};
+static_assert(sizeof(SuperblockV1) == 2048, "SuperblockV1 must be 2048 bytes");
+static_assert(offsetof(SuperblockV1, header_crc32c) == 20, "SB header_crc32c at 20");
+static_assert(offsetof(SuperblockV1, secded) == 148, "SB secded at 148");
+static_assert(offsetof(SuperblockV1, streebog256) == 160, "SB streebog256 at 160");
+
+struct __attribute__((packed)) WalQuantumDesc {
+    uint32_t crc32c;
+    uint8_t  streebog[32];
+    uint32_t offset_in_extent;
+};
+static_assert(sizeof(WalQuantumDesc) == 40, "WalQuantumDesc must be 40 bytes");
+
+struct __attribute__((packed)) WalTxnHeaderV1 {
+    uint8_t  magic[8];
+    uint32_t version;
+    uint32_t state;
+    uint64_t seq;
+    uint64_t extent_offset;
+    uint32_t valid_mask;
+    uint32_t header_crc32c;
+    WalQuantumDesc quanta[8];
+    uint8_t  extent_streebog[32];
+    uint8_t  secded;
+    uint8_t  reserved_pad[7];
+    uint8_t  reserved[8192 - 400];
+};
+static_assert(sizeof(WalTxnHeaderV1) == SQUFS_QUANTUM_BYTES, "WalTxnHeaderV1 must be 8 KiB");
+static_assert(offsetof(WalTxnHeaderV1, state) == 12, "state must be at offset 12");
+static_assert(offsetof(WalTxnHeaderV1, header_crc32c) == 36, "WAL header_crc32c at 36");
+static_assert(offsetof(WalTxnHeaderV1, quanta) == 40, "WAL quanta at 40");
+static_assert(offsetof(WalTxnHeaderV1, secded) == 392, "WAL secded at 392");
+
+inline bool valid_geometry(uint32_t quantum_bytes, uint32_t extent_bytes) {
+    return quantum_bytes == SQUFS_QUANTUM_BYTES && extent_bytes == SQUFS_EXTENT_BYTES;
+}
+
+inline uint64_t wal_slot_offset(uint32_t slot) {
+    return SQUFS_WAL_OFFSET + static_cast<uint64_t>(slot) * SQUFS_WAL_TXN_QUANTA * SQUFS_QUANTUM_BYTES;
+}
+
+} // namespace squfs

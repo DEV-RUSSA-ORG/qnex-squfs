@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0
+#pragma once
+#include "squfs_image.h"
+#include <functional>
+
+namespace squfs {
+
+enum class FaultPoint {
+    None = 0,
+    AfterWalData = 1,
+    AfterWalFlush = 2,
+    AfterCommitMarker = 3,
+    AfterCommitFlush = 4,
+    AfterExtentWrite = 5,
+    AfterExtentFlush = 6,
+    AfterAppliedMarker = 7,
+    AfterAppliedFlush = 8
+};
+
+using FaultHook = std::function<bool(FaultPoint)>;
+
+struct ReplayStats {
+    uint32_t slots_scanned = 0;
+    uint32_t prepared_ignored = 0;
+    uint32_t invalid_headers = 0;
+    uint32_t committed_found = 0;
+    uint32_t applied_now = 0;
+    uint32_t already_applied = 0;
+};
+
+class WalEngine {
+public:
+    explicit WalEngine(Image& img) : img_(img) {}
+    void set_fault_hook(FaultHook hook) { hook_ = std::move(hook); }
+
+    int write_quantum(uint64_t offset, const uint8_t data[SQUFS_QUANTUM_BYTES]);
+    int write_extent(uint64_t extent_offset, const uint8_t extent[SQUFS_EXTENT_BYTES], uint32_t valid_mask);
+    int sync();
+    int replay(ReplayStats* stats = nullptr);
+    int read_quantum(uint64_t offset, uint8_t out[SQUFS_QUANTUM_BYTES]);
+
+    uint64_t acked_txns() const { return acked_txns_; }
+    uint64_t next_seq() const { return next_seq_; }
+
+private:
+    int ensure_scanned();
+    int allocate_txn(uint64_t& seq, uint32_t& slot, uint64_t& hdr_offset);
+    int apply_txn(const WalTxnHeaderV1& hdr, bool mark_applied);
+    bool hit(FaultPoint p) { return hook_ && hook_(p); }
+
+    Image& img_;
+    FaultHook hook_;
+    uint64_t next_seq_ = 1;
+    uint32_t cursor_ = 0;
+    bool scanned_ = false;
+    uint64_t acked_txns_ = 0;
+};
+
+} // namespace squfs
