@@ -1,12 +1,12 @@
 {
   "_doc": "Deterministic golden vectors for SQUFS differential tests against qtafs 0.3.0. Input data is synthetic.",
   "provenance": {
-    "secded": "FACTUAL \u2014 computed and self-checked by tests/test_secded (Hamming(39,32) port of kernel/qnex-uapi/secded.c, qtafs NH-106 gate I-25)",
-    "gf2": "FACTUAL \u2014 perm/pair computed by direct port of QubitBackend::perm_init/pair_gf2 (src/qnexstor.cpp:461-470); cross-verify against qtafs binary on first differential run",
-    "torus": "FACTUAL \u2014 offsets/spn_acc computed by direct port of kernel/qnex-uapi/torus.c (qnex_torus_offset, qnex_spn_accumulate, SplitMix64) with inputs from run_qnex_probe (src/qnexstor.cpp:668-719)",
-    "wal_fp": "REFERENCE \u2014 expected outcomes per SQUFS ADR-108 section 2.4 (8x3 WAL hard-reset matrix, increment 03), SQUFS FaultPoint numbering fp=1..8",
-    "bench_pattern": "FACTUAL \u2014 formula from run_io_bench fill (src/qnexstor.cpp:2653-2658); example value computed",
-    "chaos": "FACTUAL \u2014 formula from run_chaos (src/qnexstor.cpp:2776); prefix computed"
+    "secded": "FACTUAL — computed and self-checked by tests/test_secded (Hamming(39,32) port of kernel/qnex-uapi/secded.c, qtafs NH-106 gate I-25)",
+    "gf2": "FACTUAL — perm/pair computed by direct port of QubitBackend::perm_init/pair_gf2 (src/qnexstor.cpp:461-470); cross-verify against qtafs binary on first differential run",
+    "torus": "FACTUAL — offsets/spn_acc computed by direct port of kernel/qnex-uapi/torus.c (qnex_torus_offset, qnex_spn_accumulate, SplitMix64) with inputs from run_qnex_probe (src/qnexstor.cpp:668-719)",
+    "wal_fp": "REFERENCE — expected outcomes per SQUFS ADR-108 section 2.4 (8x3 WAL hard-reset matrix, increment 03), SQUFS FaultPoint numbering fp=1..8",
+    "bench_pattern": "FACTUAL — formula from run_io_bench fill (src/qnexstor.cpp:2653-2658); example value computed",
+    "chaos": "FACTUAL — formula from run_chaos (src/qnexstor.cpp:2776); prefix computed"
   },
   "secded": {
     "algorithm": "Hamming(39,32) SECDED, port of kernel/qnex-uapi/secded.c (qtafs NH-106, gate I-25)",
@@ -174,22 +174,29 @@
     }
   },
   "torus": {
-    "source": "kernel/qnex-uapi/torus.c + src/qnexstor.cpp:668-719 (run_qnex_probe)",
     "dims": [
-      16,
-      16,
-      16
+      "16",
+      "16",
+      "16"
     ],
-    "modulus": 4096,
-    "tor_push": {
-      "coord": [
-        17,
-        3,
-        1
-      ],
-      "offset": 305,
-      "formula": "off = sum((coord[k] % dims[k]) * stride[k]), strides=[1,16,256]"
-    },
+    "modulus": "4096",
+    "salt": "0x514e4558",
+    "matrix0_q16": "65536",
+    "offset_push_coord_17_3_1": "305",
+    "offset_tele_coord_1_2_3": "801",
+    "spn_acc_n1_base_coord_1_2_3": "0xc6c54e33c4d5bf4a",
+    "spn_acc_n4_base_coord_17_3_1": "0x306785a890467f43",
+    "spn_acc_n16_base_coord_1_2_3": "0xdd2330b437206047",
+    "spn_acc_n1000_base_coord_0_0_0": "0x55b952e18b5f04b5",
+    "norm_err_ppm_probe_coeffs": "0",
+    "source": "qtafs src/qnexstor.cpp run_qnex_probe + kernel/qnex-uapi/torus.c (squfs port: src/qnexstor.cpp:668-719)",
+    "note": "",
+    "norm_err_ppm_bound": 2,
+    "spn_acc": 14322940174174371658,
+    "page_def": "wbuf[i]=(i*7+0x3c)&0xff, QNEX_PAGE_SIZE=128",
+    "page_hex": "3c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5",
+    "spn_def": "qnex_spn_accumulate over sorted offsets, acc += splitmix64(off ^ salt); n=1 here",
+    "matrix0_q16_16": 65536,
     "teleport": {
       "coord": [
         1,
@@ -202,9 +209,15 @@
       "spn_acc": 14322940174174371658,
       "spn_def": "qnex_spn_accumulate over sorted offsets, acc += splitmix64(off ^ salt); n=1 here"
     },
-    "norm_err_ppm_bound": 2,
-    "page_def": "wbuf[i]=(i*7+0x3c)&0xff, QNEX_PAGE_SIZE=128",
-    "page_hex": "3c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5"
+    "tor_push": {
+      "coord": [
+        17,
+        3,
+        1
+      ],
+      "offset": 305,
+      "formula": "off = sum((coord[k] % dims[k]) * stride[k]), strides=[1,16,256]"
+    }
   },
   "wal_fp": {
     "source": "SQUFS ADR-108 section 2.4 (8x3 WAL hard-reset matrix, increment 03); SQUFS FaultPoint numbering fp=1..8",
@@ -275,5 +288,6 @@
       "corrupt_both(777)"
     ],
     "expectation": "heal restores all; verify_after fetch=DATA-INTACT (qtafs chaos gate M6)"
-  }
+  },
+  "schema": "qtafs-golden/1"
 }

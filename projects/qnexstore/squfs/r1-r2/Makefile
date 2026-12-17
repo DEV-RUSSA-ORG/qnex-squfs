@@ -5,7 +5,7 @@ LDLIBS   := -lgcrypt -pthread
 
 BUILD    := build
 LIB_OBJS := $(BUILD)/squfs_crypto.o $(BUILD)/squfs_image.o $(BUILD)/squfs_wal.o \
-            $(BUILD)/squfs_verify.o $(BUILD)/squfs_probe.o $(BUILD)/qnex_abi.o \
+            $(BUILD)/squfs_verify.o $(BUILD)/squfs_probe.o $(BUILD)/squfs_torus.o $(BUILD)/qnex_abi.o \
             $(BUILD)/squfs_meta.o $(BUILD)/squfs_bitmap.o $(BUILD)/squfs_inode.o \
             $(BUILD)/squfs_dir.o $(BUILD)/squfs_fs.o $(BUILD)/squfs_qmem.o \
             $(BUILD)/squfs_net.o $(BUILD)/squfs_scsi.o $(BUILD)/squfs_target_iscsi.o \
@@ -16,7 +16,8 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
             $(BUILD)/test_abi_negotiation $(BUILD)/test_qnex_kernel $(BUILD)/test_wal_vm \
             $(BUILD)/test_bitmap $(BUILD)/test_inode $(BUILD)/test_dir \
             $(BUILD)/test_namespace $(BUILD)/test_wal_ns_crash $(BUILD)/test_qmem_gf2 \
-            $(BUILD)/test_scsi_engine $(BUILD)/test_iscsi_target $(BUILD)/test_nfsd
+            $(BUILD)/test_scsi_engine $(BUILD)/test_iscsi_target $(BUILD)/test_nfsd \
+            $(BUILD)/test_torus_tele
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 .PHONY: all clean test kmod
