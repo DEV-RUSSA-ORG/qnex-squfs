@@ -41,6 +41,7 @@ gen_src_tree() {
     /squfs genpattern --seed 203 --len 307200 --out /tmp/src/alpha/big300k.bin
     /squfs genpattern --seed 301 --len 8192   --out /tmp/src/beta/file_b1
     /squfs genpattern --seed 302 --len 40000  --out /tmp/src/beta/file_b2
+    ln /tmp/src/alpha/file_a1 /tmp/src/beta/hard_a1
 }
 
 manifest() {

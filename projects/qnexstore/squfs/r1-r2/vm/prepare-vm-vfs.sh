@@ -24,7 +24,7 @@ done
 cp "$EX/bin/busybox" "$ROOTFS/bin/busybox"
 chmod +x "$ROOTFS/bin/busybox"
 for app in sh mount insmod rmmod lsmod losetup dd head grep cat ls cmp sync poweroff dmesg sleep \
-           umount find mkdir od awk sed stat wc cp rm touch tr; do
+           umount find mkdir od awk sed stat wc cp rm touch tr ln; do
     ln -sf busybox "$ROOTFS/bin/$app"
 done
 
