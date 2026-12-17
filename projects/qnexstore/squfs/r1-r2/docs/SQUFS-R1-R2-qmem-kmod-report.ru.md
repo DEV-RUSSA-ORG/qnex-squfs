@@ -16,6 +16,10 @@
 | cc6b02c | vm-qmem-prepare: kernel-config.used из $VM/kernel.config |
 | c854aa6 | Дифф-сценарии по факту ВМ-1: store() без курсора (образ банка одним вызовом), примитив corrupt_twin (отказ кворума 4/4/1), destroy_slots форсит QUARANTINED, свежий банк alive=1 |
 | e623813 | TELEPORT возвращает new_handle; оркестратор: KEEP_KERNEL_CACHE в cleanup |
+| 857c23a | rejected_stale семантика uapi.c Э2 (тест) |
+| b3872e0 | Крит-фикс: MAPPING→TEARDOWN в таблице переходов (reaper) |
+| 4a15bbc | wipe-подтверждение с alive-тегом свежего банка |
+| 463d0da + финал | Отчётность волны (report + test-report, финальные факты) |
 
 ## Что построено
 
@@ -32,7 +36,11 @@
 - `TSAN-SUMMARY: runs=3 findings=0 status=PASS`.
 
 ### ВМ-прогон (KASAN+UBSAN+lockdep, 2 загрузки, SysRq hard-reset)
-<!-- VM-RESULTS -->
+- **ORCHESTRATE-QMEM-OK** (итоговая итерация 8, `VM-BOOT-COUNT=2`, `TEST-FAIL-MARKERS=0`, `QEMU-EXIT-RC=0`).
+- Дифф-тесты CPU↔kernel: **PASS на всех сценариях** — 8 ok-гейтов фазы 1 (map 512 ланов seed 20261215 побайтово, матрица 1367 фолтов, heal 512/512, chaos 12/4, граница кворума с отказами <5 валидных обеих сторон, teleport с эпохами, unmap+ABA-ESTALE) + 11 ok-гейтов фазы 2 (стейт-машина, ABA, квота 448/512/513→-ENOSPC, HANDOFF, CANCEL, reaper, НХ-114 wipe, гонка 4×200, teardown 101 утечек).
+- `FULL-SERIAL-LOG-CLEAN`: 0 KASAN/UBSAN/lockdep/BUG/Oops/WARNING за обе загрузки; `QNEX_DMESG_CLEAN`, `QNEX_QMEM_VM_TESTS_PASS`, 10x rmmod/insmod циклов чисто.
+- Ядро ВМ 6.1.176-qnex-kasan; модули qnex.ko/qnex_skel.ko/qnex_qmem.ko и /dev/qnex* — только в ВМ; network=none; panic_on_warn=1.
+- Зачистка ai.lan: work-qmem-vm удалён оркестратором; kcache и work-qmem — финальной зачисткой (см. ниже).
 
 ## Зоны и границы
 - `kmod/squfs_vfs_ro.c` и зона RW VFS (`squfs_vfs_rw*` — в базе отсутствуют) не тронуты; Makefile — только добавление строк, существующие строки не переписывались.

@@ -28,7 +28,32 @@
 | Unmap: 512 освобождений, хэндлы -ESTALE, slots_used=0 | ok |
 
 ### test_qmem_kmod_lifecycle.cpp (фаза 2 ВМ, после SysRq hard-reset)
-<!-- LIFECYCLE-RESULTS -->
+| Сценарий | Факт (serial-лог, прогон 8) |
+|---|---|
+| NEGOTIATE negatives (bad magic -EINVAL, major=2 -EPROTONOSUPPORT) | ok |
+| State walk: MAPPING→ACTIVE (page_write commit), obj_heal no-op, FREE → хэндлы -ESTALE | ok |
+| Transition negatives: HEAL из MAPPING -EPERM, stale generation/epoch хэндлы -ESTALE | ok |
+| ABA guard: слот 0 reused, generation 2→3, старый хэндл -ESTALE, новый live | ok |
+| Quota 512: 448 аллоков → -EAGAIN (7/8), 512-й ок, 513-й -ENOSPC, квоты возвращаются в 0 | ok |
+| HANDOFF домен 4→5: эпоха+1, квота перенесена, старый хэндл мёртв, generation-guard | ok |
+| CANCEL: MAPPING-аборт (слот+квота освобождены), повторный -ESTALE, ACTIVE -ENOENT, событий=1 | ok |
+| Reaper: 3 stuck MAPPING объекта aged→reaped (квота возвращена, хэндлы отозваны), ACTIVE цел | ok |
+| НХ-114 wipe: live -EPERM, 5-plane kill → quarantine, wipe zeroizes+frees, слот reusable, double wipe -EPERM | ok |
+| 4-поточная гонка: 800 alloc/write/read/free тразнакций, slots_used=0, 0 stale-отказов | ok |
+| Teardown: destroy реапнул 101 утечку (вкл. MAPPING), свежий контекст пуст | ok |
 
-## 3. ВМ-контур (vm/vm-qmem-orchestrate.sh)
-<!-- VM-CONTOUR-RESULTS -->
+## 3. ВМ-контур (vm/vm-qmem-orchestrate.sh, прогон 8)
+
+| Проверка | Факт |
+|---|---|
+| Загрузок ВМ (маркер бутов в serial.log) | 2 |
+| QMEM_KMOD_DIFF_PASS / QMEM_KMOD_LIFECYCLE_PASS | оба присутствуют |
+| 10x rmmod/insmod qnex_qmem cycles clean | ok |
+| QNEX_DMESG_CLEAN / QNEX_QMEM_VM_TESTS_PASS | оба присутствуют |
+| QEMU-EXIT-RC | 0 |
+| FULL-SERIAL-LOG-CLEAN (0 KASAN/UBSAN/lockdep/BUG/Oops/WARNING за обе загрузки) | подтверждено скриптом + ORCHESTRATE-QMEM-OK |
+| panic_on_warn=1, network=none, slub_debug=FZPU page_poison=1 init_on_alloc=1 | в cmdline |
+| Ядро ВМ | 6.1.176-qnex-kasan (KASAN+UBSAN+lockdep, kernel-debug.config) |
+
+Найдено и исправлено по факту прогонов (см. коммиты cc6b02c…4a15bbc): kernel-config.used, store() без курсора в эталоне, new_handle у TELEPORT, MAPPING→TEARDOWN в таблице переходов, alive-тег в wipe-подтверждении, rejected_stale семантика.
+
