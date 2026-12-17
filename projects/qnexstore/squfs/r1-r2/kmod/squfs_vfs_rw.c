@@ -2345,6 +2345,16 @@ static int squfs_unlink(struct inode *dir, struct dentry *dentry)
 	if (le32_to_cpu(rec->nlink) > 0)
 		rec->nlink = cpu_to_le32(le32_to_cpu(rec->nlink) - 1);
 	rec->ctime = cpu_to_le64(squfs_now());
+	if (S_ISDIR(inode->i_mode)) {
+		/* rmdir through the shared tail: the parent loses a subdirectory */
+		struct squfs_inode *prec = squfs_itab_get(sbi, dir->i_ino);
+
+		if (prec && le32_to_cpu(prec->nlink) > 1) {
+			prec->nlink = cpu_to_le32(le32_to_cpu(prec->nlink) - 1);
+			prec->ctime = cpu_to_le64(squfs_now());
+			squfs_itab_mark_dirty(sbi, dir->i_ino);
+		}
+	}
 	if (le32_to_cpu(rec->nlink) == 0) {
 		squfs_free_inode_extents(sbi, rec);
 		squfs_itab_release(sbi, ino);

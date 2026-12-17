@@ -94,7 +94,9 @@ check_nlink() {
     [ "$n" = "2" ] || fail "$1: nlink(alpha)=$n want 2"
     n=$(stat -c %h "$MNT/beta/deep2")
     [ "$n" = "1" ] || fail "$1: nlink(deep2)=$n want 1"
-    echo "ok: $1 nlink values (hardlink=2, root=3, alpha=2, deep2=1)"
+    n=$(stat -c %h "$MNT/beta")
+    [ "$n" = "2" ] || fail "$1: nlink(beta)=$n want 2 (rmdir dropped deep1)"
+    echo "ok: $1 nlink values (hardlink=2, root=3, alpha=2, beta=2, deep2=1)"
 }
 
 check_fsync_matrix() {
