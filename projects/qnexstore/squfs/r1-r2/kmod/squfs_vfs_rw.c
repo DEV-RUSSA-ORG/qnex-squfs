@@ -178,6 +178,10 @@ struct squfs_wal_quantum_desc {
 	__le32 offset_in_extent;
 };
 
+/* The on-disk format deliberately places a u32 `type` at offset 394 (not
+ * naturally aligned): the struct must be packed so the member offsets and
+ * the overall size match WalTxnHeaderV1 (squfs01.h) byte-for-byte.
+ */
 struct squfs_wal_header {
 	__u8   magic[8];
 	__le32 version;
@@ -194,7 +198,14 @@ struct squfs_wal_header {
 	__u8   reserved_pad1[2];/* 398 */
 	__u8   secded_words[SQUFS_WAL_SECDED_WORDS]; /* offset 400 */
 	__u8   reserved[SQUFS_Q_BYTES - 400 - SQUFS_WAL_SECDED_WORDS];
-};
+} __attribute__((packed));
+
+static_assert(sizeof(struct squfs_wal_header) == SQUFS_Q_BYTES,
+	      "squfs_wal_header must be exactly one quantum");
+static_assert(offsetof(struct squfs_wal_header, type) == 394,
+	      "wal type field at offset 394");
+static_assert(offsetof(struct squfs_wal_header, secded_words) == 400,
+	      "wal secded_words at offset 400");
 
 /* One target quantum image of a WAL_TYPE_META transaction. */
 struct squfs_meta_target {
