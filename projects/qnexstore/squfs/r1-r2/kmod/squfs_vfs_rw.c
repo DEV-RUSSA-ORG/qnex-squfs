@@ -1857,6 +1857,15 @@ static int squfs_dir_insert(struct super_block *sb, struct squfs_dirc *dc,
 		target = (dc->extent_count - 1) * SQUFS_Q_PER_EXT;
 	}
 	dq = (struct squfs_dir_quantum *)(dc->img + (__u64)target * SQUFS_Q_BYTES);
+	if (dc->unwritten[target]) {
+		/* fresh lazy-format quantum: build the header first */
+		memset(dq, 0, sizeof(*dq));
+		memcpy(dq->magic, "QNXDIR01", 8);
+		dq->version = cpu_to_le32(1);
+		dq->flags = 0;
+		dq->ino = cpu_to_le64(dc->ino);
+		dc->unwritten[target] = 0;
+	}
 	memset(&eh, 0, sizeof(eh));
 	eh.ino = cpu_to_le32(ino);
 	eh.name_len = cpu_to_le16(len);
