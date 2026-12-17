@@ -19,7 +19,8 @@ run_one() {
 
 for t in test_streebog test_secded test_geometry test_superblock test_wal_crash test_corruption test_probe test_abi_negotiation \
          test_bitmap test_inode test_dir test_namespace test_wal_ns_crash test_qmem_gf2 \
-         test_scsi_engine test_iscsi_target test_nfsd test_torus_tele; do
+         test_scsi_engine test_iscsi_target test_nfsd test_torus_tele \
+         test_cas test_cas_hardening; do
     run_one "$t" "./build/$t"
 done
 
@@ -109,6 +110,30 @@ run_one "cli_mkimg_inodes" bash -c '
     IMG="'"$TMPCLI"'/inodes.img"
     ./build/squfs mkimg "$IMG" --size 2MiB --inodes 512
     ./build/squfs verify "$IMG" --json | grep -q "\"inode_count\": 512"
+'
+run_one "cli_cas_bench" bash -c '
+    set -euo pipefail
+    ./build/squfs genpattern --len 8192 --out "'"$TMPCLI"'/blk.bin" --seed 42
+    : > "'"$TMPCLI"'/cas.in"
+    for i in $(seq 1 128); do
+        cat "'"$TMPCLI"'/blk.bin" >> "'"$TMPCLI"'/cas.in"
+        head -c 8192 /dev/zero >> "'"$TMPCLI"'/cas.in"
+    done
+    out="$(./build/squfs cas-bench "'"$TMPCLI"'/cas.in")"
+    echo "$out"
+    echo "$out" | grep -q "\"input_bytes\": 2097152"
+    echo "$out" | grep -q "\"stored_bytes\": 8192"
+    echo "$out" | grep -q "\"dedup_ratio\": 256"
+    echo "$out" | grep -q "\"zero_elided\": 128"
+    for t in 0 1 2 3; do
+        pat="$(printf 'QNEX-CAS-PAT%04d' "$t")"
+        for i in $(seq 1 512); do printf '%s' "$pat"; done >> "'"$TMPCLI"'/casop.in"
+    done
+    for i in $(seq 1 4); do head -c 8192 /dev/zero >> "'"$TMPCLI"'/casop.in"; done
+    out="$(./build/squfs cas-bench "'"$TMPCLI"'/casop.in")"
+    echo "$out"
+    echo "$out" | grep -q "\"operator_hits\": 4"
+    echo "$out" | grep -q "\"zero_elided\": 4"
 '
 
 echo "SUMMARY: PASS=$PASS FAIL=$FAIL"

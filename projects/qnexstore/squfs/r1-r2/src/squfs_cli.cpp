@@ -7,6 +7,7 @@
 #include "squfs_fs.h"
 #include "squfs_meta.h"
 #include "squfs_torus.h"
+#include "squfs_cas.h"
 #include "qnex_abi.h"
 #include "squfs_qmem.h"
 #include <cerrno>
@@ -15,6 +16,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -47,6 +49,7 @@ static void usage(std::ostream& os) {
        << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n"
        << "  squfs qmem-selftest   (QNEXQMEM GF(2) core: quorum, heal, teleport, snapshot)\n"
        << "  squfs tele-selftest   (torus + reference teleportation, canon E.2.2 v1)\n"
+       << "  squfs cas-bench <file>   (CAS over 8 KiB quanta; short tail zero-padded; JSON report)\n"
        << "Namespace commands exit with the errno value on failure (2=ENOENT, 17=EEXIST,\n"
        << "22=EINVAL, 28=ENOSPC, 30=EROFS, 5=EIO, 1=EPERM).\n";
 }
@@ -295,6 +298,46 @@ static int cmd_probe(int argc, char** argv) {
     if (f.count("--sysfs-root")) { opt.sysfs_root = f["--sysfs-root"]; opt.scan_system = true; }
     if (f.count("--mountinfo")) { opt.mountinfo_path = f["--mountinfo"]; opt.scan_system = true; }
     std::cout << probe_json(opt);
+    return 0;
+}
+
+static int cmd_cas_bench(int argc, char** argv) {
+    if (argc < 2) { usage(std::cerr); return 64; }
+    std::ifstream in(argv[1], std::ios::binary);
+    if (!in) { std::cerr << "cas-bench: cannot open input file: " << argv[1] << "\n"; return 1; }
+    CasStore store;
+    std::vector<uint8_t> buf(SQUFS_QUANTUM_BYTES, 0);
+    uint64_t input_bytes = 0;
+    for (;;) {
+        in.read(reinterpret_cast<char*>(buf.data()), SQUFS_QUANTUM_BYTES);
+        const std::streamsize got = in.gcount();
+        if (got <= 0) break;
+        if (got < static_cast<std::streamsize>(SQUFS_QUANTUM_BYTES))
+            std::memset(buf.data() + got, 0, SQUFS_QUANTUM_BYTES - static_cast<size_t>(got));
+        CasAddr addr;
+        if (!store.put(buf.data(), SQUFS_QUANTUM_BYTES, addr)) {
+            std::cerr << "cas-bench: put failed\n";
+            return 1;
+        }
+        input_bytes += SQUFS_QUANTUM_BYTES;
+    }
+    const CasStats st = store.stats();
+    const uint64_t stored = store.stored_bytes();
+    const double ratio = stored > 0 ? static_cast<double>(input_bytes) / static_cast<double>(stored) : 0.0;
+    const double stribog_ms = static_cast<double>(st.stribog_ns) / 1.0e6;
+    std::ostringstream os;
+    os << std::fixed << std::setprecision(6)
+       << "{\n"
+       << "  \"schema\": \"squfs-cas-bench/1\",\n"
+       << "  \"input_bytes\": " << input_bytes << ",\n"
+       << "  \"stored_bytes\": " << stored << ",\n"
+       << "  \"dedup_ratio\": " << ratio << ",\n"
+       << "  \"zero_elided\": " << st.zero_elided << ",\n"
+       << "  \"operator_hits\": " << st.operator_hits << ",\n"
+       << std::setprecision(3)
+       << "  \"stribog_time_ms\": " << stribog_ms << "\n"
+       << "}\n";
+    std::cout << os.str();
     return 0;
 }
 
@@ -637,6 +680,7 @@ int main(int argc, char** argv) {
     if (cmd == "stat") return cmd_stat(argc, argv);
     if (cmd == "qmem-selftest") return cmd_qmem_selftest(argc, argv);
     if (cmd == "tele-selftest") return cmd_tele_selftest(argc, argv);
+    if (cmd == "cas-bench") return cmd_cas_bench(argc, argv);
     if (cmd == "help" || cmd == "--help" || cmd == "-h") { usage(std::cout); return 0; }
     std::cerr << "unknown subcommand: " << cmd << "\n";
     usage(std::cerr);
