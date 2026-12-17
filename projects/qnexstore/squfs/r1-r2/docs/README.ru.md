@@ -54,7 +54,19 @@ make -j"$(nproc)" all          # сборка build/squfs, build/squfs-probe, bu
 3) Основная загрузка `qnex.mode=main`: регрессия ABI/владения, гонка захвата 4×2000 (8000 операций) и гонка 4 потоков с реальным 8-КиБ I/O (1000 транзакций), 10 циклов `rmmod/insmod`, loop-тест и матрица **8 точек сбоя WAL × 3 повтора = 24** жёстких SysRq-сброса ВМ через `/dev/qnex` (`tests/test_wal_vm.cpp`) с проверкой неизменности образа при read-only `verify` и идемпотентности replay.
 4) Воспроизведение: `./vm/orchestrate.sh` (с `devpc000`; экспортирует `logs/*` в `build/vm-logs/`, затем удаляет ВМ, overlay, дерево сборки ядра и временные образы контейнеров на `ai.lan`).
 
-## 8. НЕ реализовано (явные ограничения после R1–R2-03)
+## 8. Инкремент R1–R2-04: метаданные SQUFS01-rev1 и namespace-операции (ЭТАП 1.А)
+1) On-disk rev1 без смены магии `SQUFS01`: bitmap свободных экстентов `QNXBM01`, таблица inode (256 Б, прямые экстенты), каталоги `QNXDIR01` (хэш-имена Стрибог-256 + хранимые имена), ревизия в `MetaLayoutV1` суперблока; layout: superblock → WAL → bitmap → inode-таблица → данные (ADR-109, `docs/SQUFS01-FORMAT.*` §1–10).
+2) WAL-операции namespace `create/mkdir/link/unlink/rename/truncate`: каждая — одна META-транзакция (PREPARED→COMMITTED→APPLIED) с идемпотентным replay; матрица 6 операций × 8 фаз сбоя = 48/48 PASS.
+3) CLI: `create/mkdir/link/unlink/rename/truncate/ls/stat` (exit-код = errno), `mkimg --inodes N`; namespace-команды работают с rev1-образами, kvolinit остаётся rev0 до ЭТАПА 1.B.
+4) Тесты: +5 наборов (bitmap, inode, dir, namespace e2e, WAL-ns crash matrix); изолированный прогон 18/18 PASS.
+
+## 9. НЕ реализовано (явные ограничения после R1–R2-04)
+1. DMA, zero-copy SPSC/MPMC кольца, многопоточный высокопроизводительный QNEXQMEM (`QNEX_FEAT_QMEM_MAP` не заявляется).
+2. VFS/mount и kernel read path, root FS, снапшоты, CAS-дедупликация, торовое представление `T^N_L`, NASM-оптимизации. Метаданные rev1 готовы как on-disk контракт (ЭТАП 1.А), read-only VFS mount — следующий инкремент (1.B).
+3. Кластер `2N+1`, `NM+AB`, PQC-транспорт, телепортация, тиринг LTO/NVMe, LLM-адаптация, GPU/ASIC.
+4. `CONFIG_DEBUG_INFO`/`DEBUG_INFO_BTF` отключены в тестовом ядре ради лимита 4 CPU / 8 ГиБ; `DEBUG_PAGEALLOC` несовместим с KASAN в Kconfig 6.1 (замещён `PAGE_POISONING` + `slub_debug=FZPU` + KASAN). KCSAN и `FAULT_INJECTION` не включались.
+5. Производительность на ramdisk/loop/qcow2 не измерялась и не заявляется (только функциональная проверка под санитайзерами). Production readiness не заявляется.
+6. Ограничения rev1: прямые экстенты (файлы/каталоги ≤ 512 КиБ), нет rmdir и записи содержимого файлов через namespace; fsck с полной сверкой ссылок — не реализован (verify проверяет структуру и cross-refs).
 1. DMA, zero-copy SPSC/MPMC кольца, многопоточный высокопроизводительный QNEXQMEM (`QNEX_FEAT_QMEM_MAP` не заявляется).
 2. VFS/mount, каталоги/inode, root FS, снапшоты, CAS-дедупликация, торовое представление `T^N_L`, NASM-оптимизации.
 3. Кластер `2N+1`, `NM+AB`, PQC-транспорт, телепортация, тиринг LTO/NVMe, LLM-адаптация, GPU/ASIC.

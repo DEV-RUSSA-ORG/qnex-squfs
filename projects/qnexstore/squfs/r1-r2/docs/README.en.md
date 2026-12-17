@@ -54,7 +54,19 @@ make -j"$(nproc)" all          # build build/squfs, build/squfs-probe, build/squ
 3) Main `qnex.mode=main` boot: ABI/ownership regression, 4×2000 acquire race (8,000 ops) and 4-thread real 8-KiB I/O race (1,000 txns), 10 `rmmod/insmod` cycles, loop test, and an **8 WAL fault points × 3 repeats = 24** hard SysRq VM reset matrix via `/dev/qnex` (`tests/test_wal_vm.cpp`), checking read-only `verify` immutability and replay idempotence.
 4) Reproduce: `./vm/orchestrate.sh` (from `devpc000`; exports `logs/*` to `build/vm-logs/`, then deletes the VM, overlays, kernel build tree, and temporary container images on `ai.lan`).
 
-## 8. NOT Implemented (Explicit Limitations after R1–R2-03)
+## 8. Increment R1–R2-04: SQUFS01 Metadata rev1 and Namespace Operations (Stage 1.A)
+1) On-disk rev1 without changing the `SQUFS01` magic: free-extent bitmap `QNXBM01`, fixed inode table (256 B records, direct extents), `QNXDIR01` directories (Streebog-256 name hashes plus stored names), revision in the superblock `MetaLayoutV1`; layout: superblock -> WAL -> bitmap -> inode table -> data (ADR-109, `docs/SQUFS01-FORMAT.*` sections 1-10).
+2) Namespace WAL operations `create/mkdir/link/unlink/rename/truncate`: each is a single META transaction (PREPARED->COMMITTED->APPLIED) with idempotent replay; 6 operations x 8 fault points crash matrix = 48/48 PASS.
+3) CLI: `create/mkdir/link/unlink/rename/truncate/ls/stat` (exit code = errno), `mkimg --inodes N`; namespace commands operate on rev1 images, kvolinit stays rev0 until Stage 1.B.
+4) Tests: +5 suites (bitmap, inode, dir, namespace e2e, WAL-ns crash matrix); isolated run 18/18 PASS.
+
+## 9. NOT Implemented (Explicit Limitations after R1–R2-04)
+1. DMA, zero-copy SPSC/MPMC rings, high-performance multi-threaded QNEXQMEM (`QNEX_FEAT_QMEM_MAP` is not claimed).
+2. VFS/mount and kernel read path, root FS, snapshots, CAS deduplication, toric `T^N_L` representation, NASM optimizations. Metadata rev1 is ready as an on-disk contract (Stage 1.A); a read-only VFS mount is the next increment (1.B).
+3. `2N+1` cluster, `NM+AB`, PQC transport, teleportation, NVMe/LTO tiering, LLM adaptation, GPU/ASIC.
+4. `CONFIG_DEBUG_INFO`/`DEBUG_INFO_BTF` are disabled in the test kernel to fit the 4-CPU / 8-GiB limit; `DEBUG_PAGEALLOC` is Kconfig-incompatible with KASAN in 6.1 (superseded by `PAGE_POISONING` + `slub_debug=FZPU` + KASAN). KCSAN and `FAULT_INJECTION` were not enabled.
+5. Performance on ramdisk/loop/qcow2 was neither measured nor claimed (functional verification under sanitizers only). Production readiness is not claimed.
+6. rev1 limits: direct extents only (files/directories <= 512 KiB), no rmdir and no file-content write path via namespace; a full link-count fsck is not implemented (verify checks structure and cross-references).
 1. DMA, zero-copy SPSC/MPMC rings, high-performance multi-threaded QNEXQMEM (`QNEX_FEAT_QMEM_MAP` is not claimed).
 2. VFS/mount, directories/inodes, root FS, snapshots, CAS deduplication, toric `T^N_L` representation, NASM optimizations.
 3. `2N+1` cluster, `NM+AB`, PQC transport, teleportation, NVMe/LTO tiering, LLM adaptation, GPU/ASIC.
