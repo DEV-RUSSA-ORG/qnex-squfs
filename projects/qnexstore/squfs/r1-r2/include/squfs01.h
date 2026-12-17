@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 // SQUFS01 on-disk format (Increment R1-R2-01): strict 8 KiB quantum / 64 KiB extent geometry.
+// Increment R1-R2-04: metadata revision 1 (bitmap + inode table + QNXDIR01 directories),
+// recorded in the superblock without changing the SQUFS01 magic or geometry.
 #pragma once
 #include <cstdint>
 #include <cstddef>
@@ -21,10 +23,34 @@ constexpr uint32_t SQUFS_WAL_MAX_TXN     = SQUFS_WAL_QUANTA / SQUFS_WAL_TXN_QUAN
 constexpr uint64_t SQUFS_DATA_OFFSET     = SQUFS_WAL_OFFSET + (uint64_t)SQUFS_WAL_QUANTA * SQUFS_QUANTUM_BYTES;
 constexpr uint64_t SQUFS_MIN_EXTENTS     = 8;
 
+// Increment 04: post-WAL metadata region starts at SQUFS_DATA_OFFSET (640 KiB).
+// Layout: [SQUFS_META_OFFSET, data_offset) = bitmap quanta + inode-table quanta;
+// file data extents live at [data_offset, total_bytes), data_offset is extent-aligned.
+constexpr uint64_t SQUFS_META_OFFSET     = SQUFS_DATA_OFFSET;
+constexpr uint32_t SQUFS_META_REV_NONE   = 0;
+constexpr uint32_t SQUFS_META_REV1       = 1;
+
 constexpr uint32_t WAL_ST_EMPTY     = 0;
 constexpr uint32_t WAL_ST_PREPARED  = 1;
 constexpr uint32_t WAL_ST_COMMITTED = 2;
 constexpr uint32_t WAL_ST_APPLIED   = 3;
+
+// Increment 04: WAL transaction payload type (header field `type`, CRC/SECDED-protected).
+constexpr uint32_t WAL_TYPE_DATA = 0; // payload = one 64 KiB data extent image (legacy)
+constexpr uint32_t WAL_TYPE_META = 1; // payload = up to 8 metadata quantum images;
+                                      // quanta[i].offset_in_extent = absolute target quantum index
+
+// Metadata layout descriptor, embedded into SuperblockV1.reserved_geom (offset 116, inside
+// the checksummed region [0..160)). Zero-filled by pre-rev1 images => meta_rev == 0.
+struct __attribute__((packed)) MetaLayoutV1 {
+    uint32_t meta_rev;     // SQUFS_META_REV_NONE or SQUFS_META_REV1
+    uint32_t inode_count;  // fixed inode table slots (slot 0 = NULL, slot 1 = root)
+    uint32_t bitmap_quanta;   // K: 8 KiB quanta in the free-extent bitmap area
+    uint32_t inode_quanta;    // T: 8 KiB quanta in the inode table area
+    uint32_t flags;           // 0
+    uint32_t reserved[3];     // 0
+};
+static_assert(sizeof(MetaLayoutV1) == 32, "MetaLayoutV1 must be 32 bytes");
 
 struct __attribute__((packed)) SuperblockV1 {
     uint8_t  magic[8];
@@ -41,7 +67,7 @@ struct __attribute__((packed)) SuperblockV1 {
     uint64_t extent_count;
     char     label[32];
     uint32_t seq;
-    uint32_t reserved_geom[8];
+    MetaLayoutV1 meta; // offset 116 (was reserved_geom[8]); rev1 metadata layout
     uint8_t  secded;
     uint8_t  reserved1[11];
     uint8_t  streebog256[32];
@@ -49,6 +75,7 @@ struct __attribute__((packed)) SuperblockV1 {
 };
 static_assert(sizeof(SuperblockV1) == 2048, "SuperblockV1 must be 2048 bytes");
 static_assert(offsetof(SuperblockV1, header_crc32c) == 20, "SB header_crc32c at 20");
+static_assert(offsetof(SuperblockV1, meta) == 116, "SB meta layout at 116");
 static_assert(offsetof(SuperblockV1, secded) == 148, "SB secded at 148");
 static_assert(offsetof(SuperblockV1, streebog256) == 160, "SB streebog256 at 160");
 
@@ -70,7 +97,9 @@ struct __attribute__((packed)) WalTxnHeaderV1 {
     WalQuantumDesc quanta[8];
     uint8_t  extent_streebog[32];
     uint8_t  secded;
-    uint8_t  reserved_pad[7];
+    uint8_t  reserved_pad0;   // 393
+    uint32_t type;            // 394: WAL_TYPE_DATA / WAL_TYPE_META (inside CRC/SECDED coverage)
+    uint8_t  reserved_pad1[2];// 398
     uint8_t  reserved[8192 - 400];
 };
 static_assert(sizeof(WalTxnHeaderV1) == SQUFS_QUANTUM_BYTES, "WalTxnHeaderV1 must be 8 KiB");
@@ -78,6 +107,7 @@ static_assert(offsetof(WalTxnHeaderV1, state) == 12, "state must be at offset 12
 static_assert(offsetof(WalTxnHeaderV1, header_crc32c) == 36, "WAL header_crc32c at 36");
 static_assert(offsetof(WalTxnHeaderV1, quanta) == 40, "WAL quanta at 40");
 static_assert(offsetof(WalTxnHeaderV1, secded) == 392, "WAL secded at 392");
+static_assert(offsetof(WalTxnHeaderV1, type) == 394, "WAL type at 394");
 
 inline bool valid_geometry(uint32_t quantum_bytes, uint32_t extent_bytes) {
     return quantum_bytes == SQUFS_QUANTUM_BYTES && extent_bytes == SQUFS_EXTENT_BYTES;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include "squfs01.h"
+#include "squfs_meta.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -30,7 +31,11 @@ public:
     Image(const Image&) = delete;
     Image& operator=(const Image&) = delete;
 
-    static int create(const std::string& path, uint64_t total_bytes, const std::string& label, std::string& err);
+    // Increment 04: regular-file images are created with metadata revision 1
+    // (free-extent bitmap + fixed inode table + QNXDIR01 root directory).
+    // inodes == 0 selects the default table size heuristic.
+    static int create(const std::string& path, uint64_t total_bytes, const std::string& label,
+                      std::string& err, uint32_t inodes = 0);
     int open_rw(const std::string& path, std::string& err);
     int open_ro(const std::string& path, std::string& err);
     // Increment 02: attach a synthetic block device (loop/ram/virtio) exclusively through /dev/qnex.

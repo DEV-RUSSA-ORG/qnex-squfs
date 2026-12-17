@@ -28,6 +28,12 @@ struct ReplayStats {
     uint32_t already_applied = 0;
 };
 
+// Increment 04: one target quantum image of a metadata (WAL_TYPE_META) transaction.
+struct MetaTarget {
+    uint64_t quantum_offset;   // absolute, multiple of 8192, within the metadata region
+    const uint8_t* image;      // caller-owned, must stay valid for the call duration
+};
+
 class WalEngine {
 public:
     explicit WalEngine(Image& img) : img_(img) {}
@@ -35,6 +41,9 @@ public:
 
     int write_quantum(uint64_t offset, const uint8_t data[SQUFS_QUANTUM_BYTES]);
     int write_extent(uint64_t extent_offset, const uint8_t extent[SQUFS_EXTENT_BYTES], uint32_t valid_mask);
+    // Increment 04: journal up to 8 metadata quantum images as one WAL transaction
+    // (PREPARED -> COMMITTED -> APPLIED); replay applies them idempotently.
+    int write_meta(const MetaTarget* targets, uint32_t count);
     int sync();
     int replay(ReplayStats* stats = nullptr);
     int read_quantum(uint64_t offset, uint8_t out[SQUFS_QUANTUM_BYTES]);
@@ -45,7 +54,10 @@ public:
 private:
     int ensure_scanned();
     int allocate_txn(uint64_t& seq, uint32_t& slot, uint64_t& hdr_offset);
-    int apply_txn(const WalTxnHeaderV1& hdr, bool mark_applied);
+    int start_txn(WalTxnHeaderV1& hdr, const uint8_t combined[SQUFS_EXTENT_BYTES], uint64_t& hdr_offset);
+    int commit_txn(WalTxnHeaderV1& hdr, uint64_t hdr_offset);
+    int finish_txn(WalTxnHeaderV1& hdr, uint64_t hdr_offset);
+    uint64_t data_floor() const { return img_.info().sb.data_offset; }
     bool hit(FaultPoint p) { return hook_ && hook_(p); }
 
     Image& img_;

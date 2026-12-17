@@ -25,9 +25,59 @@ int WalEngine::ensure_scanned() {
     return rc;
 }
 
+// Shared commit protocol (Increment 01, ADR-103), phase 1: zero the old header,
+// write the 8 payload quanta, write the PREPARED header, flush.
+int WalEngine::start_txn(WalTxnHeaderV1& hdr, const uint8_t combined[SQUFS_EXTENT_BYTES],
+                         uint64_t& hdr_offset) {
+    uint64_t seq = 0;
+    uint32_t slot = 0;
+    if (int rc = allocate_txn(seq, slot, hdr_offset); rc != 0) return rc;
+    hdr.seq = seq;
+
+    WalTxnHeaderV1 empty_hdr{};
+    if (img_.write_at(hdr_offset, &empty_hdr, sizeof(empty_hdr)) != 0) return -EIO;
+    for (uint32_t i = 0; i < SQUFS_QUANTA_PER_EXT; ++i) {
+        if (img_.write_at(hdr_offset + (1 + i) * SQUFS_QUANTUM_BYTES,
+                          combined + i * SQUFS_QUANTUM_BYTES, SQUFS_QUANTUM_BYTES) != 0)
+            return -EIO;
+    }
+    if (img_.write_at(hdr_offset, &hdr, sizeof(hdr)) != 0) return -EIO;
+    if (hit(FaultPoint::AfterWalData)) return -EINTR;
+
+    if (img_.sync() != 0) return -EIO;
+    if (hit(FaultPoint::AfterWalFlush)) return -EINTR;
+    return 0;
+}
+
+// Phase 2: publish the COMMITTED header and flush; the transaction is acknowledged
+// to the caller only after this point.
+int WalEngine::commit_txn(WalTxnHeaderV1& hdr, uint64_t hdr_offset) {
+    hdr.state = WAL_ST_COMMITTED;
+    seal_wal_header(hdr);
+    if (img_.write_at(hdr_offset, &hdr, sizeof(hdr)) != 0) return -EIO;
+    if (hit(FaultPoint::AfterCommitMarker)) return -EINTR;
+
+    if (img_.sync() != 0) return -EIO;
+    ++acked_txns_;
+    if (hit(FaultPoint::AfterCommitFlush)) return -EINTR;
+    return 0;
+}
+
+// Phase 4: publish APPLIED and flush.
+int WalEngine::finish_txn(WalTxnHeaderV1& hdr, uint64_t hdr_offset) {
+    hdr.state = WAL_ST_APPLIED;
+    seal_wal_header(hdr);
+    if (img_.write_at(hdr_offset, &hdr, sizeof(hdr)) != 0) return -EIO;
+    if (hit(FaultPoint::AfterAppliedMarker)) return -EINTR;
+
+    if (img_.sync() != 0) return -EIO;
+    if (hit(FaultPoint::AfterAppliedFlush)) return -EINTR;
+    return 0;
+}
+
 int WalEngine::write_quantum(uint64_t offset, const uint8_t data[SQUFS_QUANTUM_BYTES]) {
     if (!data) return -EINVAL;
-    if ((offset % SQUFS_QUANTUM_BYTES) != 0 || offset < SQUFS_DATA_OFFSET ||
+    if ((offset % SQUFS_QUANTUM_BYTES) != 0 || offset < data_floor() ||
         offset + SQUFS_QUANTUM_BYTES > img_.info().sb.total_bytes)
         return -EINVAL;
     uint8_t extent[SQUFS_EXTENT_BYTES];
@@ -41,19 +91,15 @@ int WalEngine::write_quantum(uint64_t offset, const uint8_t data[SQUFS_QUANTUM_B
 int WalEngine::write_extent(uint64_t extent_offset, const uint8_t extent[SQUFS_EXTENT_BYTES], uint32_t valid_mask) {
     if (!img_.writable() || !extent) return -EPERM;
     if (valid_mask == 0 || (valid_mask & ~0xffu) != 0) return -EINVAL;
-    if (extent_offset < SQUFS_DATA_OFFSET || (extent_offset % SQUFS_EXTENT_BYTES) != 0 ||
+    if (extent_offset < data_floor() || (extent_offset % SQUFS_EXTENT_BYTES) != 0 ||
         extent_offset + SQUFS_EXTENT_BYTES > img_.info().sb.total_bytes)
         return -EINVAL;
-
-    uint64_t seq = 0, hdr_off = 0;
-    uint32_t slot = 0;
-    if (int rc = allocate_txn(seq, slot, hdr_off); rc != 0) return rc;
 
     WalTxnHeaderV1 hdr{};
     std::memcpy(hdr.magic, SQUFS_WAL_MAGIC, 8);
     hdr.version = SQUFS_VERSION;
     hdr.state = WAL_ST_PREPARED;
-    hdr.seq = seq;
+    hdr.type = WAL_TYPE_DATA;
     hdr.extent_offset = extent_offset;
     hdr.valid_mask = valid_mask;
 
@@ -69,27 +115,9 @@ int WalEngine::write_extent(uint64_t extent_offset, const uint8_t extent[SQUFS_E
     streebog256(combined, sizeof(combined), hdr.extent_streebog);
     seal_wal_header(hdr);
 
-    WalTxnHeaderV1 empty_hdr{};
-    if (img_.write_at(hdr_off, &empty_hdr, sizeof(empty_hdr)) != 0) return -EIO;
-    for (uint32_t i = 0; i < SQUFS_QUANTA_PER_EXT; ++i) {
-        if (img_.write_at(hdr_off + (1 + i) * SQUFS_QUANTUM_BYTES,
-                          combined + i * SQUFS_QUANTUM_BYTES, SQUFS_QUANTUM_BYTES) != 0)
-            return -EIO;
-    }
-    if (img_.write_at(hdr_off, &hdr, sizeof(hdr)) != 0) return -EIO;
-    if (hit(FaultPoint::AfterWalData)) return -EINTR;
-
-    if (img_.sync() != 0) return -EIO;
-    if (hit(FaultPoint::AfterWalFlush)) return -EINTR;
-
-    hdr.state = WAL_ST_COMMITTED;
-    seal_wal_header(hdr);
-    if (img_.write_at(hdr_off, &hdr, sizeof(hdr)) != 0) return -EIO;
-    if (hit(FaultPoint::AfterCommitMarker)) return -EINTR;
-
-    if (img_.sync() != 0) return -EIO;
-    ++acked_txns_;
-    if (hit(FaultPoint::AfterCommitFlush)) return -EINTR;
+    uint64_t hdr_off = 0;
+    if (int rc = start_txn(hdr, combined, hdr_off); rc != 0) return rc;
+    if (int rc = commit_txn(hdr, hdr_off); rc != 0) return rc;
 
     uint8_t old_extent[SQUFS_EXTENT_BYTES];
     if (img_.read_at(extent_offset, old_extent, sizeof(old_extent)) != 0) return -EIO;
@@ -103,14 +131,61 @@ int WalEngine::write_extent(uint64_t extent_offset, const uint8_t extent[SQUFS_E
     if (img_.sync() != 0) return -EIO;
     if (hit(FaultPoint::AfterExtentFlush)) return -EINTR;
 
-    hdr.state = WAL_ST_APPLIED;
+    return finish_txn(hdr, hdr_off);
+}
+
+int WalEngine::write_meta(const MetaTarget* targets, uint32_t count) {
+    if (!img_.writable() || !targets) return -EPERM;
+    if (count == 0 || count > SQUFS_QUANTA_PER_EXT) return -EINVAL;
+    const uint64_t floor = SQUFS_META_OFFSET;
+    const uint64_t ceil_off = img_.info().sb.total_bytes;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (!targets[i].image) return -EINVAL;
+        // Directory quanta live in data extents, so META targets cover both the
+        // metadata region and the data area; superblocks and WAL are off limits.
+        if ((targets[i].quantum_offset % SQUFS_QUANTUM_BYTES) != 0 ||
+            targets[i].quantum_offset < floor || targets[i].quantum_offset + SQUFS_QUANTUM_BYTES > ceil_off)
+            return -EINVAL;
+        for (uint32_t j = i + 1; j < count; ++j)
+            if (targets[j].quantum_offset == targets[i].quantum_offset) return -EINVAL;
+    }
+
+    WalTxnHeaderV1 hdr{};
+    std::memcpy(hdr.magic, SQUFS_WAL_MAGIC, 8);
+    hdr.version = SQUFS_VERSION;
+    hdr.state = WAL_ST_PREPARED;
+    hdr.type = WAL_TYPE_META;
+    hdr.extent_offset = 0;
+    for (uint32_t i = 0; i < count; ++i) hdr.valid_mask |= 1u << i;
+
+    uint8_t zero_q[SQUFS_QUANTUM_BYTES]{};
+    uint8_t combined[SQUFS_EXTENT_BYTES];
+    for (uint32_t i = 0; i < SQUFS_QUANTA_PER_EXT; ++i) {
+        const uint8_t* q = (i < count) ? targets[i].image : zero_q;
+        hdr.quanta[i].crc32c = crc32c(q, SQUFS_QUANTUM_BYTES);
+        streebog256(q, SQUFS_QUANTUM_BYTES, hdr.quanta[i].streebog);
+        hdr.quanta[i].offset_in_extent = (i < count)
+            ? static_cast<uint32_t>(targets[i].quantum_offset / SQUFS_QUANTUM_BYTES)
+            : 0;
+        std::memcpy(combined + i * SQUFS_QUANTUM_BYTES, q, SQUFS_QUANTUM_BYTES);
+    }
+    streebog256(combined, sizeof(combined), hdr.extent_streebog);
     seal_wal_header(hdr);
-    if (img_.write_at(hdr_off, &hdr, sizeof(hdr)) != 0) return -EIO;
-    if (hit(FaultPoint::AfterAppliedMarker)) return -EINTR;
+
+    uint64_t hdr_off = 0;
+    if (int rc = start_txn(hdr, combined, hdr_off); rc != 0) return rc;
+    if (int rc = commit_txn(hdr, hdr_off); rc != 0) return rc;
+
+    for (uint32_t i = 0; i < count; ++i) {
+        if (img_.write_at(targets[i].quantum_offset, targets[i].image, SQUFS_QUANTUM_BYTES) != 0)
+            return -EIO;
+    }
+    if (hit(FaultPoint::AfterExtentWrite)) return -EINTR;
 
     if (img_.sync() != 0) return -EIO;
-    if (hit(FaultPoint::AfterAppliedFlush)) return -EINTR;
-    return 0;
+    if (hit(FaultPoint::AfterExtentFlush)) return -EINTR;
+
+    return finish_txn(hdr, hdr_off);
 }
 
 int WalEngine::sync() {
@@ -154,10 +229,7 @@ int WalEngine::replay(ReplayStats* stats) {
     for (const auto& entry : committed) {
         const WalTxnHeaderV1& hdr = entry.first;
         uint64_t hdr_off = entry.second;
-        if (hdr.extent_offset + SQUFS_EXTENT_BYTES > img_.info().sb.total_bytes) return -EIO;
 
-        uint8_t merged[SQUFS_EXTENT_BYTES];
-        if (img_.read_at(hdr.extent_offset, merged, sizeof(merged)) != 0) return -EIO;
         uint8_t combined[SQUFS_EXTENT_BYTES];
         for (uint32_t i = 0; i < SQUFS_QUANTA_PER_EXT; ++i) {
             uint8_t qbuf[SQUFS_QUANTUM_BYTES];
@@ -167,14 +239,33 @@ int WalEngine::replay(ReplayStats* stats) {
             streebog256(qbuf, sizeof(qbuf), h);
             if (std::memcmp(h, hdr.quanta[i].streebog, 32) != 0) return -EIO;
             std::memcpy(combined + i * SQUFS_QUANTUM_BYTES, qbuf, SQUFS_QUANTUM_BYTES);
-            if (hdr.valid_mask & (1u << i))
-                std::memcpy(merged + i * SQUFS_QUANTUM_BYTES, qbuf, SQUFS_QUANTUM_BYTES);
         }
         uint8_t eh[32];
         streebog256(combined, sizeof(combined), eh);
         if (std::memcmp(eh, hdr.extent_streebog, 32) != 0) return -EIO;
 
-        if (img_.write_at(hdr.extent_offset, merged, sizeof(merged)) != 0) return -EIO;
+        if (hdr.type == WAL_TYPE_META) {
+            // Increment 04: apply each journaled quantum image to its metadata target
+            // (metadata region quanta or directory quanta in data extents).
+            for (uint32_t i = 0; i < SQUFS_QUANTA_PER_EXT; ++i) {
+                if (!(hdr.valid_mask & (1u << i))) continue;
+                uint64_t target = static_cast<uint64_t>(hdr.quanta[i].offset_in_extent) * SQUFS_QUANTUM_BYTES;
+                if (target < SQUFS_META_OFFSET || target + SQUFS_QUANTUM_BYTES > img_.info().sb.total_bytes)
+                    return -EIO;
+                if (img_.write_at(target, combined + i * SQUFS_QUANTUM_BYTES, SQUFS_QUANTUM_BYTES) != 0)
+                    return -EIO;
+            }
+        } else {
+            if (hdr.extent_offset + SQUFS_EXTENT_BYTES > img_.info().sb.total_bytes) return -EIO;
+            uint8_t merged[SQUFS_EXTENT_BYTES];
+            if (img_.read_at(hdr.extent_offset, merged, sizeof(merged)) != 0) return -EIO;
+            for (uint32_t i = 0; i < SQUFS_QUANTA_PER_EXT; ++i) {
+                if (hdr.valid_mask & (1u << i))
+                    std::memcpy(merged + i * SQUFS_QUANTUM_BYTES,
+                                combined + i * SQUFS_QUANTUM_BYTES, SQUFS_QUANTUM_BYTES);
+            }
+            if (img_.write_at(hdr.extent_offset, merged, sizeof(merged)) != 0) return -EIO;
+        }
         if (img_.sync() != 0) return -EIO;
 
         WalTxnHeaderV1 applied = hdr;
@@ -194,7 +285,7 @@ int WalEngine::replay(ReplayStats* stats) {
 
 int WalEngine::read_quantum(uint64_t offset, uint8_t out[SQUFS_QUANTUM_BYTES]) {
     if (!out) return -EINVAL;
-    if ((offset % SQUFS_QUANTUM_BYTES) != 0 || offset < SQUFS_DATA_OFFSET ||
+    if ((offset % SQUFS_QUANTUM_BYTES) != 0 || offset < data_floor() ||
         offset + SQUFS_QUANTUM_BYTES > img_.info().sb.total_bytes)
         return -EINVAL;
     return img_.read_at(offset, out, SQUFS_QUANTUM_BYTES);

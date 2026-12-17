@@ -4,6 +4,8 @@
 #include "squfs_wal.h"
 #include "squfs_verify.h"
 #include "squfs_probe.h"
+#include "squfs_fs.h"
+#include "squfs_meta.h"
 #include "qnex_abi.h"
 #include <cerrno>
 #include <cstdio>
@@ -13,24 +15,36 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
 using namespace squfs;
 
 static void usage(std::ostream& os) {
-    os << "squfs (SQUFS01 Increment R1-R2-01, synthetic regular-file images only)\n"
+    os << "squfs (SQUFS01 Increment R1-R2-04, synthetic regular-file images only)\n"
        << "Usage:\n"
-       << "  squfs mkimg <image> --size <bytes|KiB|MiB|GiB> [--label <text>]\n"
+       << "  squfs mkimg <image> --size <bytes|KiB|MiB|GiB> [--label <text>] [--inodes <N>]\n"
        << "  squfs kvolinit <blkdev> --size <bytes|KiB|MiB|GiB> [--label <text>]   (disposable VM via /dev/qnex)\n"
        << "  squfs write <image|blkdev> --offset <bytes> --file <input> [--len <8192|65536>] [--crash-at <1..8>] [--via-qnex]\n"
        << "  squfs read <image|blkdev> --offset <bytes> [--len <bytes>] [--out <file>] [--via-qnex]\n"
        << "  squfs sync <image|blkdev> [--via-qnex]\n"
        << "  squfs verify <image|blkdev> [--json] [--via-qnex]\n"
+       << "  squfs create <image> <path> [--mode <octal>]   (namespace, metadata rev1)\n"
+       << "  squfs mkdir <image> <path> [--mode <octal>]\n"
+       << "  squfs link <image> <src> <dst>\n"
+       << "  squfs unlink <image> <path>\n"
+       << "  squfs rename <image> <src> <dst>\n"
+       << "  squfs truncate <image> <path> --size <bytes>\n"
+       << "  squfs ls <image> <dir>\n"
+       << "  squfs stat <image> <path>\n"
        << "  squfs probe [--image <image>] [--system] [--sysfs-root <dir>] [--mountinfo <file>]\n"
-       << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n";
+       << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n"
+       << "Namespace commands exit with the errno value on failure (2=ENOENT, 17=EEXIST,\n"
+       << "22=EINVAL, 28=ENOSPC, 30=EROFS, 5=EIO, 1=EPERM).\n";
 }
 
 static bool parse_u64(const std::string& s, uint64_t& out) {
@@ -79,17 +93,20 @@ static int cmd_mkimg(int argc, char** argv) {
     bool ok = false;
     auto f = parse_flags(argc, argv, 2, ok);
     uint64_t size = 0;
-    if (!ok || !f.count("--size") || !parse_size(f["--size"], size)) {
+    uint64_t inodes = 0;
+    if (!ok || !f.count("--size") || !parse_size(f["--size"], size) ||
+        (f.count("--inodes") && !parse_u64(f["--inodes"], inodes))) {
         std::cerr << "mkimg: invalid or missing --size\n";
         return 64;
     }
     std::string err;
-    int rc = Image::create(argv[1], size, f.count("--label") ? f["--label"] : "squfs01", err);
+    int rc = Image::create(argv[1], size, f.count("--label") ? f["--label"] : "squfs01", err,
+                           static_cast<uint32_t>(inodes));
     if (rc != 0) {
         std::cerr << "mkimg: " << err << " (rc=" << rc << ")\n";
         return 1;
     }
-    std::cout << "created SQUFS01 image: " << argv[1] << " size=" << size
+    std::cout << "created SQUFS01 image (metadata rev1): " << argv[1] << " size=" << size
               << " quantum=" << SQUFS_QUANTUM_BYTES << " extent=" << SQUFS_EXTENT_BYTES << "\n";
     return 0;
 }
@@ -295,6 +312,176 @@ static int cmd_abi_check(int argc, char** argv) {
     return rc == 0 ? 0 : 1;
 }
 
+static int ns_open_fs(const std::string& path, bool need_write, Image& img,
+                      std::unique_ptr<WalEngine>& wal, std::unique_ptr<Fs>& fs) {
+    std::string err;
+    int rc;
+    if (need_write) {
+        struct stat st{};
+        if (::stat(path.c_str(), &st) != 0) return -ENOENT;
+        if (::access(path.c_str(), W_OK) != 0) return -EROFS;
+        rc = img.open_rw(path, err);
+        if (rc == -EACCES || rc == -EPERM || rc == -EROFS) return -EROFS;
+    } else {
+        rc = img.open_ro(path, err);
+    }
+    if (rc != 0) return rc; // -ENOENT / -EINVAL / -EIO
+    wal = std::make_unique<WalEngine>(img);
+    fs = std::make_unique<Fs>(img, *wal);
+    return fs->mount(); // -EINVAL (not metadata rev1) / -EIO (corrupt metadata)
+}
+
+static int ns_fail(const char* op, int rc) {
+    int e = rc < 0 ? -rc : rc;
+    std::cerr << op << ": " << std::strerror(e) << " (errno=" << e << ")\n";
+    return e;
+}
+
+static bool parse_mode(const std::string& s, uint32_t& out) {
+    if (s.empty()) return false;
+    char* end = nullptr;
+    errno = 0;
+    unsigned long v = ::strtoul(s.c_str(), &end, 8);
+    if (errno != 0 || !end || *end != '\0' || v > 07777) return false;
+    out = static_cast<uint32_t>(v);
+    return true;
+}
+
+static int cmd_create(int argc, char** argv) {
+    if (argc < 3) { usage(std::cerr); return 64; }
+    bool ok = false;
+    auto f = parse_flags(argc, argv, 3, ok);
+    uint32_t mode = 0644;
+    if (!ok || (f.count("--mode") && !parse_mode(f["--mode"], mode))) {
+        std::cerr << "create: invalid arguments\n";
+        return 64;
+    }
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(argv[1], true, img, wal, fs);
+    if (rc != 0) return ns_fail("create", rc);
+    rc = fs->create(argv[2], mode);
+    if (rc != 0) return ns_fail("create", rc);
+    std::cout << "create ok: " << argv[2] << "\n";
+    return 0;
+}
+
+static int cmd_mkdir(int argc, char** argv) {
+    if (argc < 3) { usage(std::cerr); return 64; }
+    bool ok = false;
+    auto f = parse_flags(argc, argv, 3, ok);
+    uint32_t mode = 0755;
+    if (!ok || (f.count("--mode") && !parse_mode(f["--mode"], mode))) {
+        std::cerr << "mkdir: invalid arguments\n";
+        return 64;
+    }
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(argv[1], true, img, wal, fs);
+    if (rc != 0) return ns_fail("mkdir", rc);
+    rc = fs->mkdir(argv[2], mode);
+    if (rc != 0) return ns_fail("mkdir", rc);
+    std::cout << "mkdir ok: " << argv[2] << "\n";
+    return 0;
+}
+
+static int cmd_link(int argc, char** argv) {
+    if (argc < 4) { usage(std::cerr); return 64; }
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(argv[1], true, img, wal, fs);
+    if (rc != 0) return ns_fail("link", rc);
+    rc = fs->link(argv[2], argv[3]);
+    if (rc != 0) return ns_fail("link", rc);
+    std::cout << "link ok: " << argv[3] << " -> " << argv[2] << "\n";
+    return 0;
+}
+
+static int cmd_unlink(int argc, char** argv) {
+    if (argc < 3) { usage(std::cerr); return 64; }
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(argv[1], true, img, wal, fs);
+    if (rc != 0) return ns_fail("unlink", rc);
+    rc = fs->unlink(argv[2]);
+    if (rc != 0) return ns_fail("unlink", rc);
+    std::cout << "unlink ok: " << argv[2] << "\n";
+    return 0;
+}
+
+static int cmd_rename(int argc, char** argv) {
+    if (argc < 4) { usage(std::cerr); return 64; }
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(argv[1], true, img, wal, fs);
+    if (rc != 0) return ns_fail("rename", rc);
+    rc = fs->rename(argv[2], argv[3]);
+    if (rc != 0) return ns_fail("rename", rc);
+    std::cout << "rename ok: " << argv[2] << " -> " << argv[3] << "\n";
+    return 0;
+}
+
+static int cmd_truncate(int argc, char** argv) {
+    if (argc < 3) { usage(std::cerr); return 64; }
+    bool ok = false;
+    auto f = parse_flags(argc, argv, 3, ok);
+    uint64_t size = 0;
+    if (!ok || !f.count("--size") || !parse_size(f["--size"], size)) {
+        std::cerr << "truncate: --size <bytes> required\n";
+        return 64;
+    }
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(argv[1], true, img, wal, fs);
+    if (rc != 0) return ns_fail("truncate", rc);
+    rc = fs->truncate(argv[2], size);
+    if (rc != 0) return ns_fail("truncate", rc);
+    std::cout << "truncate ok: " << argv[2] << " size=" << size << "\n";
+    return 0;
+}
+
+static int cmd_ls(int argc, char** argv) {
+    if (argc < 3) { usage(std::cerr); return 64; }
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(argv[1], false, img, wal, fs);
+    if (rc != 0) return ns_fail("ls", rc);
+    std::vector<DirEntryView> entries;
+    rc = fs->ls(argv[2], entries);
+    if (rc != 0) return ns_fail("ls", rc);
+    for (const DirEntryView& e : entries)
+        std::cout << "ino=" << e.ino << " flags=" << e.flags << " name=" << e.name << "\n";
+    return 0;
+}
+
+static int cmd_stat(int argc, char** argv) {
+    if (argc < 3) { usage(std::cerr); return 64; }
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(argv[1], false, img, wal, fs);
+    if (rc != 0) return ns_fail("stat", rc);
+    InodeV1 ino{};
+    rc = fs->stat(argv[2], ino);
+    if (rc != 0) return ns_fail("stat", rc);
+    std::cout << "ino=" << argv[2]
+              << " mode=0" << std::oct << (ino.mode & 07777) << std::dec
+              << " type=" << (((ino.mode & S_IFMT) == S_IFDIR) ? "dir" : "reg")
+              << " size=" << ino.size
+              << " uid=" << ino.uid << " gid=" << ino.gid
+              << " nlink=" << ino.nlink
+              << " extents=" << ino.extent_count
+              << " atime=" << ino.atime << " mtime=" << ino.mtime << " ctime=" << ino.ctime << "\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     std::string prog = argc > 0 ? argv[0] : "squfs";
     std::string cmd;
@@ -316,6 +503,14 @@ int main(int argc, char** argv) {
     if (cmd == "verify") return cmd_verify(argc, argv);
     if (cmd == "probe") return cmd_probe(argc, argv);
     if (cmd == "abi-check") return cmd_abi_check(argc, argv);
+    if (cmd == "create") return cmd_create(argc, argv);
+    if (cmd == "mkdir") return cmd_mkdir(argc, argv);
+    if (cmd == "link") return cmd_link(argc, argv);
+    if (cmd == "unlink") return cmd_unlink(argc, argv);
+    if (cmd == "rename") return cmd_rename(argc, argv);
+    if (cmd == "truncate") return cmd_truncate(argc, argv);
+    if (cmd == "ls") return cmd_ls(argc, argv);
+    if (cmd == "stat") return cmd_stat(argc, argv);
     if (cmd == "help" || cmd == "--help" || cmd == "-h") { usage(std::cout); return 0; }
     std::cerr << "unknown subcommand: " << cmd << "\n";
     usage(std::cerr);

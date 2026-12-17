@@ -20,7 +20,15 @@ static void run_crash_case(FaultPoint fp) {
     fill_pattern(ext_b, sizeof(ext_b), 2002);
     fill_pattern(q_old, sizeof(q_old), 3003);
     fill_pattern(q_new, sizeof(q_new), 4004);
-    uint64_t base = SQUFS_DATA_OFFSET;
+    // Increment 04: file data starts at the dynamic data_offset; data extent 0
+    // belongs to the rev1 root directory, so raw I/O tests use extent 1.
+    uint64_t base = 0;
+    {
+        Image img;
+        std::string e2;
+        CHECK(img.open_ro(path, e2) == 0);
+        base = img.info().sb.data_offset + SQUFS_EXTENT_BYTES;
+    }
     uint64_t target = base + 3 * SQUFS_QUANTUM_BYTES;
 
     {
@@ -104,24 +112,26 @@ static void run_crash_case(FaultPoint fp) {
 int main() {
     for (int fp = 1; fp <= 8; ++fp) run_crash_case(static_cast<FaultPoint>(fp));
 
-    std::string dir = make_temp_dir("ring");
-    std::string path = dir + "/ring.img";
-    std::string err;
-    CHECK(Image::create(path, 2 * 1024 * 1024, "ring", err) == 0);
+    std::string dir2 = make_temp_dir("ring");
+    std::string path = dir2 + "/ring.img";
+    std::string err2;
+    CHECK(Image::create(path, 2 * 1024 * 1024, "ring", err2) == 0);
     uint8_t q[SQUFS_QUANTUM_BYTES];
     {
         Image img;
-        CHECK(img.open_rw(path, err) == 0);
+        CHECK(img.open_rw(path, err2) == 0);
+        const uint64_t dbase = img.info().sb.data_offset + SQUFS_EXTENT_BYTES;
         WalEngine wal(img);
         uint32_t last_seed[8] = {0};
         for (uint32_t i = 0; i < 20; ++i) {
             last_seed[i % 8] = 9000 + i;
             fill_pattern(q, sizeof(q), last_seed[i % 8]);
-            CHECK(wal.write_quantum(SQUFS_DATA_OFFSET + (i % 8) * SQUFS_QUANTUM_BYTES, q) == 0);
+            // one quantum (quantum 0) in each of the 8 data extents starting at extent 1
+            CHECK(wal.write_quantum(dbase + (i % 8) * SQUFS_EXTENT_BYTES, q) == 0);
         }
         for (uint32_t i = 0; i < 8; ++i) {
             uint8_t got[SQUFS_QUANTUM_BYTES];
-            CHECK(wal.read_quantum(SQUFS_DATA_OFFSET + i * SQUFS_QUANTUM_BYTES, got) == 0);
+            CHECK(wal.read_quantum(dbase + i * SQUFS_EXTENT_BYTES, got) == 0);
             uint8_t exp[SQUFS_QUANTUM_BYTES];
             fill_pattern(exp, sizeof(exp), last_seed[i]);
             CHECK(std::memcmp(got, exp, sizeof(got)) == 0);
@@ -129,26 +139,27 @@ int main() {
     }
     std::cout << "ok: WAL ring wrap-around (20 txns across 7 slots) preserves latest quanta\n";
 
-    CHECK(Image::create(path + ".mask", 2 * 1024 * 1024, "mask", err) == 0);
+    CHECK(Image::create(path + ".mask", 2 * 1024 * 1024, "mask", err2) == 0);
     {
         Image img;
-        CHECK(img.open_rw(path + ".mask", err) == 0);
+        CHECK(img.open_rw(path + ".mask", err2) == 0);
+        const uint64_t dbase = img.info().sb.data_offset + SQUFS_EXTENT_BYTES;
         WalEngine wal(img);
         uint8_t old_ext[SQUFS_EXTENT_BYTES], new_ext[SQUFS_EXTENT_BYTES], exp[SQUFS_EXTENT_BYTES];
         fill_pattern(old_ext, sizeof(old_ext), 111);
         fill_pattern(new_ext, sizeof(new_ext), 222);
-        CHECK(wal.write_extent(SQUFS_DATA_OFFSET, old_ext, 0xff) == 0);
+        CHECK(wal.write_extent(dbase, old_ext, 0xff) == 0);
         uint32_t mask = (1u << 0) | (1u << 2);
-        CHECK(wal.write_extent(SQUFS_DATA_OFFSET, new_ext, mask) == 0);
+        CHECK(wal.write_extent(dbase, new_ext, mask) == 0);
         std::memcpy(exp, old_ext, sizeof(exp));
         std::memcpy(exp + 0 * SQUFS_QUANTUM_BYTES, new_ext + 0 * SQUFS_QUANTUM_BYTES, SQUFS_QUANTUM_BYTES);
         std::memcpy(exp + 2 * SQUFS_QUANTUM_BYTES, new_ext + 2 * SQUFS_QUANTUM_BYTES, SQUFS_QUANTUM_BYTES);
         uint8_t got[SQUFS_EXTENT_BYTES];
-        CHECK(img.read_at(SQUFS_DATA_OFFSET, got, sizeof(got)) == 0);
+        CHECK(img.read_at(dbase, got, sizeof(got)) == 0);
         CHECK(std::memcmp(got, exp, sizeof(got)) == 0);
     }
     std::cout << "ok: partial valid_mask extent update merges only selected 8 KiB quanta\n";
 
-    remove_tree(dir);
+    remove_tree(dir2);
     return 0;
 }

@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/random.h>
@@ -47,9 +48,27 @@ SbStatus validate_sb(const SuperblockV1& sb, uint64_t file_bytes) {
     if (!valid_geometry(sb.quantum_bytes, sb.extent_bytes)) return SbStatus::BadGeometry;
     if (sb.total_bytes != file_bytes || file_bytes < SQUFS_DATA_OFFSET + SQUFS_MIN_EXTENTS * SQUFS_EXTENT_BYTES ||
         (file_bytes % SQUFS_EXTENT_BYTES) != 0) return SbStatus::BadGeometry;
-    if (sb.wal_offset != SQUFS_WAL_OFFSET || sb.wal_quanta != SQUFS_WAL_QUANTA || sb.data_offset != SQUFS_DATA_OFFSET)
-        return SbStatus::BadGeometry;
-    if (sb.extent_count != (file_bytes - SQUFS_DATA_OFFSET) / SQUFS_EXTENT_BYTES) return SbStatus::BadGeometry;
+    if (sb.wal_offset != SQUFS_WAL_OFFSET || sb.wal_quanta != SQUFS_WAL_QUANTA) return SbStatus::BadGeometry;
+    if (sb.meta.meta_rev > SQUFS_META_REV1) return SbStatus::BadVersion;
+    if (sb.meta.meta_rev == SQUFS_META_REV_NONE) {
+        // Legacy flat layout (increments 01-03, kvolinit block devices): data starts
+        // immediately after the WAL area.
+        if (sb.data_offset != SQUFS_DATA_OFFSET) return SbStatus::BadGeometry;
+        if (sb.extent_count != (file_bytes - SQUFS_DATA_OFFSET) / SQUFS_EXTENT_BYTES) return SbStatus::BadGeometry;
+    } else {
+        // Metadata revision 1: [SQUFS_META_OFFSET, data_offset) = bitmap + inode table.
+        if (sb.meta.inode_count < 2) return SbStatus::BadGeometry;
+        if (sb.meta.bitmap_quanta < 8 || (sb.meta.bitmap_quanta % 8) != 0 ||
+            sb.meta.inode_quanta < 8 || (sb.meta.inode_quanta % 8) != 0) return SbStatus::BadGeometry;
+        uint64_t data_off = meta_data_offset(sb.meta);
+        if (sb.data_offset != data_off || (sb.data_offset % SQUFS_EXTENT_BYTES) != 0 ||
+            sb.data_offset < SQUFS_META_OFFSET || sb.data_offset >= file_bytes) return SbStatus::BadGeometry;
+        if (sb.extent_count != (file_bytes - sb.data_offset) / SQUFS_EXTENT_BYTES) return SbStatus::BadGeometry;
+        uint32_t need_inodes = sb.meta.inode_quanta * SQUFS_INODES_PER_QUANT;
+        if (need_inodes < sb.meta.inode_count) return SbStatus::BadGeometry;
+        uint64_t bm_capacity = static_cast<uint64_t>(sb.meta.bitmap_quanta) * SQUFS_BM_CAPACITY;
+        if (bm_capacity < sb.extent_count) return SbStatus::BadGeometry;
+    }
 
     uint8_t secded = 0, hash[32];
     uint32_t crc = 0;
@@ -83,7 +102,14 @@ bool validate_wal_header(const WalTxnHeaderV1& h) {
     if (std::memcmp(h.magic, SQUFS_WAL_MAGIC, 8) != 0) return false;
     if (h.version != SQUFS_VERSION) return false;
     if (h.state < WAL_ST_PREPARED || h.state > WAL_ST_APPLIED) return false;
-    if ((h.extent_offset % SQUFS_EXTENT_BYTES) != 0 || h.extent_offset < SQUFS_DATA_OFFSET) return false;
+    if (h.type > WAL_TYPE_META) return false;
+    if (h.type == WAL_TYPE_DATA) {
+        if ((h.extent_offset % SQUFS_EXTENT_BYTES) != 0 || h.extent_offset < SQUFS_DATA_OFFSET) return false;
+    } else {
+        // META: quanta[i].offset_in_extent carry absolute target quantum indices;
+        // extent_offset must be zero (no single extent target).
+        if (h.extent_offset != 0) return false;
+    }
     if ((h.valid_mask & ~0xffu) != 0 || h.valid_mask == 0) return false;
     uint8_t secded = 0;
     uint32_t crc = 0;
@@ -123,7 +149,8 @@ void Image::close() {
     writable_ = false;
 }
 
-int Image::create(const std::string& path, uint64_t total_bytes, const std::string& label, std::string& err) {
+int Image::create(const std::string& path, uint64_t total_bytes, const std::string& label,
+                  std::string& err, uint32_t inodes) {
     struct stat st{};
     if (::stat(path.c_str(), &st) == 0) {
         if (S_ISBLK(st.st_mode)) { err = "refused: block device is forbidden (use kvolinit via /dev/qnex in disposable VM)"; return -EPERM; }
@@ -134,6 +161,11 @@ int Image::create(const std::string& path, uint64_t total_bytes, const std::stri
     if (total_bytes < SQUFS_DATA_OFFSET + SQUFS_MIN_EXTENTS * SQUFS_EXTENT_BYTES ||
         (total_bytes % SQUFS_EXTENT_BYTES) != 0) {
         err = "invalid total_bytes: must be a multiple of 65536 (>= 1179648)";
+        return -EINVAL;
+    }
+    MetaLayoutV1 layout{};
+    if (!meta_compute_layout(total_bytes, inodes, layout)) {
+        err = "invalid inode count or volume too small for metadata revision 1";
         return -EINVAL;
     }
     int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
@@ -150,21 +182,70 @@ int Image::create(const std::string& path, uint64_t total_bytes, const std::stri
     sb.total_bytes = total_bytes;
     sb.wal_offset = SQUFS_WAL_OFFSET;
     sb.wal_quanta = SQUFS_WAL_QUANTA;
-    sb.data_offset = SQUFS_DATA_OFFSET;
-    sb.extent_count = (total_bytes - SQUFS_DATA_OFFSET) / SQUFS_EXTENT_BYTES;
+    sb.meta = layout;
+    sb.data_offset = meta_data_offset(layout);
+    sb.extent_count = meta_extent_count(total_bytes, layout);
     std::snprintf(sb.label, sizeof(sb.label), "%s", label.c_str());
     sb.seq = 1;
     seal_sb(sb);
 
+    bool ok = ::ftruncate(fd, static_cast<off_t>(total_bytes)) == 0;
+
     uint8_t q[SQUFS_QUANTUM_BYTES]{};
     std::memcpy(q, &sb, sizeof(sb));
-    bool ok = ::pwrite(fd, q, sizeof(q), SQUFS_SB_OFFSET_PRIM) == (ssize_t)sizeof(q);
+    ok = ok && ::pwrite(fd, q, sizeof(q), SQUFS_SB_OFFSET_PRIM) == (ssize_t)sizeof(q);
     ok = ok && ::pwrite(fd, q, sizeof(q), SQUFS_SB_OFFSET_BAK) == (ssize_t)sizeof(q);
     std::memset(q, 0, sizeof(q));
     uint64_t wal_bytes = static_cast<uint64_t>(SQUFS_WAL_QUANTA) * SQUFS_QUANTUM_BYTES;
     for (uint64_t off = 0; ok && off < wal_bytes; off += SQUFS_QUANTUM_BYTES)
         ok = ::pwrite(fd, q, sizeof(q), SQUFS_WAL_OFFSET + off) == (ssize_t)sizeof(q);
-    if (ok && ::ftruncate(fd, static_cast<off_t>(total_bytes)) != 0) ok = false;
+
+    // Metadata revision 1: sealed bitmap quanta, inode table with the root
+    // directory (slot 1), and the root directory's first quantum at the first
+    // data extent (extent index 0 is marked allocated in the bitmap).
+    if (ok) {
+        const uint64_t now = static_cast<uint64_t>(::time(nullptr));
+        for (uint32_t bq = 0; ok && bq < layout.bitmap_quanta; ++bq) {
+            BitmapQuantumV1 bmq{};
+            std::memcpy(bmq.magic, SQUFS_BM_MAGIC, 8);
+            bmq.version = SQUFS_VERSION;
+            bmq.quantum_index = bq;
+            bmq.base_extent = static_cast<uint64_t>(bq) * SQUFS_BM_CAPACITY;
+            bmq.capacity_bits = SQUFS_BM_CAPACITY;
+            if (bq == 0) {
+                bmq.bits[0] = 0x01; // data extent 0 = root directory
+                bmq.used_bits = 1;
+            }
+            seal_bitmap_quantum(bmq);
+            ok = ::pwrite(fd, &bmq, sizeof(bmq), meta_bitmap_base() +
+                          static_cast<uint64_t>(bq) * SQUFS_QUANTUM_BYTES) == (ssize_t)sizeof(bmq);
+        }
+        for (uint32_t iq = 0; ok && iq < layout.inode_quanta; ++iq) {
+            InodeV1 table[SQUFS_INODES_PER_QUANT]{};
+            if (iq == 0) {
+                InodeV1& root = table[SQUFS_INO_ROOT];
+                root.state = 1;
+                root.mode = S_IFDIR | 0755;
+                root.size = 0;
+                root.atime = root.mtime = root.ctime = now;
+                root.nlink = 1;
+                root.extent_count = 1;
+                root.extents[0] = 0;
+                seal_inode(root);
+            }
+            ok = ::pwrite(fd, table, sizeof(table), meta_inode_base(layout) +
+                          static_cast<uint64_t>(iq) * SQUFS_QUANTUM_BYTES) == (ssize_t)sizeof(table);
+        }
+        for (uint32_t dq = 0; ok && dq < SQUFS_QUANTA_PER_EXT; ++dq) {
+            DirQuantumV1 rootq{};
+            std::memcpy(rootq.magic, SQUFS_DIR_MAGIC, 8);
+            rootq.version = SQUFS_VERSION;
+            rootq.ino = SQUFS_INO_ROOT;
+            seal_dir_quantum(rootq);
+            ok = ::pwrite(fd, &rootq, sizeof(rootq),
+                          sb.data_offset + static_cast<uint64_t>(dq) * SQUFS_QUANTUM_BYTES) == (ssize_t)sizeof(rootq);
+        }
+    }
     if (ok && ::fdatasync(fd) != 0) ok = false;
     int saved = errno;
     ::close(fd);

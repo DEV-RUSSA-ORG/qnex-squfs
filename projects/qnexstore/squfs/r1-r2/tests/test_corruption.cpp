@@ -39,7 +39,7 @@ int main() {
         WalEngine wal(img);
         uint8_t q[SQUFS_QUANTUM_BYTES];
         fill_pattern(q, sizeof(q), 88);
-        CHECK(wal.write_quantum(SQUFS_DATA_OFFSET, q) == 0);
+        CHECK(wal.write_quantum(img.info().sb.data_offset + SQUFS_EXTENT_BYTES, q) == 0);
     }
     WalTxnHeaderV1 hdr{};
     {
@@ -74,7 +74,7 @@ int main() {
         });
         uint8_t q[SQUFS_QUANTUM_BYTES];
         fill_pattern(q, sizeof(q), 99);
-        wal.write_quantum(SQUFS_DATA_OFFSET, q);
+        wal.write_quantum(img.info().sb.data_offset + SQUFS_EXTENT_BYTES, q);
         std::_Exit(3);
     }
     int status = 0;
@@ -106,7 +106,7 @@ int main() {
         });
         uint8_t q[SQUFS_QUANTUM_BYTES];
         fill_pattern(q, sizeof(q), 101);
-        wal.write_quantum(SQUFS_DATA_OFFSET, q);
+        wal.write_quantum(img.info().sb.data_offset + SQUFS_EXTENT_BYTES, q);
         std::_Exit(3);
     }
     CHECK(::waitpid(pid, &status, 0) == pid);
@@ -135,7 +135,7 @@ int main() {
         WalEngine wal(img);
         uint8_t ext[SQUFS_EXTENT_BYTES];
         fill_pattern(ext, sizeof(ext), 202);
-        CHECK(wal.write_extent(SQUFS_DATA_OFFSET, ext, 0xff) == 0);
+        CHECK(wal.write_extent(img.info().sb.data_offset + SQUFS_EXTENT_BYTES, ext, 0xff) == 0);
     }
     std::string before = file_streebog512(p5);
     CHECK(verify_image_ro(p5, rep) == 0);

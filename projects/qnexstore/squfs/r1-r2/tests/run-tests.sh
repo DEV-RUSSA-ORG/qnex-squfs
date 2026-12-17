@@ -17,33 +17,40 @@ run_one() {
     fi
 }
 
-for t in test_streebog test_geometry test_superblock test_wal_crash test_corruption test_probe test_abi_negotiation; do
+for t in test_streebog test_geometry test_superblock test_wal_crash test_corruption test_probe test_abi_negotiation \
+         test_bitmap test_inode test_dir test_namespace test_wal_ns_crash; do
     run_one "$t" "./build/$t"
 done
 
 TMPCLI="$(mktemp -d /tmp/squfs-cli-XXXXXX)"
 trap 'rm -rf -- "$TMPCLI"' EXIT
+
+# Increment 04: file data begins at the rev1 data_offset (768 KiB for a 2 MiB image);
+# data extent 0 belongs to the root directory, so raw CLI I/O uses extent 1.
+DATA_OFF=851968
+Q3_OFF=$((DATA_OFF + 3 * 8192))
+
 run_one "cli_mkimg_write_read_verify" bash -c '
     set -euo pipefail
     ./build/squfs mkimg "'"$TMPCLI"'/cli.img" --size 2MiB --label cli-test
     head -c 65536 /dev/urandom > "'"$TMPCLI"'/ext.bin"
-    ./build/squfs write "'"$TMPCLI"'/cli.img" --offset 655360 --file "'"$TMPCLI"'/ext.bin" --len 65536
-    ./build/squfs read "'"$TMPCLI"'/cli.img" --offset 655360 --len 65536 --out "'"$TMPCLI"'/out.bin"
+    ./build/squfs write "'"$TMPCLI"'/cli.img" --offset '"$DATA_OFF"' --file "'"$TMPCLI"'/ext.bin" --len 65536
+    ./build/squfs read "'"$TMPCLI"'/cli.img" --offset '"$DATA_OFF"' --len 65536 --out "'"$TMPCLI"'/out.bin"
     cmp "'"$TMPCLI"'/ext.bin" "'"$TMPCLI"'/out.bin"
     ./build/squfs verify "'"$TMPCLI"'/cli.img" --json
 '
 run_one "cli_reject_bad_len" bash -c '
-    ! ./build/squfs write "'"$TMPCLI"'/cli.img" --offset 655360 --file "'"$TMPCLI"'/ext.bin" --len 4096
+    ! ./build/squfs write "'"$TMPCLI"'/cli.img" --offset '"$DATA_OFF"' --file "'"$TMPCLI"'/ext.bin" --len 4096
 '
 run_one "cli_crash_and_recover" bash -c '
     set -euo pipefail
     head -c 8192 /dev/urandom > "'"$TMPCLI"'/q.bin"
-    if ./build/squfs write "'"$TMPCLI"'/cli.img" --offset 663552 --file "'"$TMPCLI"'/q.bin" --len 8192 --crash-at 4 2>/dev/null; then
+    if ./build/squfs write "'"$TMPCLI"'/cli.img" --offset '"$Q3_OFF"' --file "'"$TMPCLI"'/q.bin" --len 8192 --crash-at 4 2>/dev/null; then
         echo "expected crash-at 4 to exit non-zero"; exit 1
     fi
     ./build/squfs verify "'"$TMPCLI"'/cli.img" --json
     ./build/squfs sync "'"$TMPCLI"'/cli.img"
-    ./build/squfs read "'"$TMPCLI"'/cli.img" --offset 663552 --len 8192 --out "'"$TMPCLI"'/q.out"
+    ./build/squfs read "'"$TMPCLI"'/cli.img" --offset '"$Q3_OFF"' --len 8192 --out "'"$TMPCLI"'/q.out"
     cmp "'"$TMPCLI"'/q.bin" "'"$TMPCLI"'/q.out"
     ./build/squfs verify "'"$TMPCLI"'/cli.img" --json
 '
@@ -52,6 +59,44 @@ run_one "cli_probe_and_abi" bash -c '
     ./build/squfs-probe --image "'"$TMPCLI"'/cli.img" | grep -q "\"format\": \"SQUFS01\""
     ./build/squfs-verify "'"$TMPCLI"'/cli.img" --json | grep -q "\"ok\": true"
     ! ./build/squfs abi-check --dev /dev/nonexistent-qnex
+'
+run_one "cli_namespace_ops" bash -c '
+    set -euo pipefail
+    IMG="'"$TMPCLI"'/ns.img"
+    ./build/squfs mkimg "$IMG" --size 4MiB --label ns-test
+    ./build/squfs create "$IMG" /file1
+    ./build/squfs mkdir "$IMG" /dirA
+    ./build/squfs mkdir "$IMG" /dirA/sub
+    ./build/squfs create "$IMG" /dirA/f2
+    ./build/squfs link "$IMG" /file1 /dirA/hard1
+    ./build/squfs ls "$IMG" / | grep -q "name=file1"
+    ./build/squfs ls "$IMG" /dirA | grep -q "name=hard1"
+    ./build/squfs stat "$IMG" /file1 | grep -q "nlink=2"
+    ./build/squfs rename "$IMG" /dirA/f2 /dirA/f3
+    ./build/squfs truncate "$IMG" /file1 --size 131072
+    ./build/squfs stat "$IMG" /file1 | grep -q "size=131072"
+    ./build/squfs unlink "$IMG" /dirA/hard1
+    ./build/squfs stat "$IMG" /file1 | grep -q "nlink=1"
+    ./build/squfs verify "$IMG" --json | grep -q "\"root_ok\": true"
+    # error codes: EEXIST=17, ENOENT=2, EINVAL=22
+    rc=0; ./build/squfs create "$IMG" /file1 2>/dev/null || rc=$?; test "$rc" -eq 17
+    rc=0; ./build/squfs stat "$IMG" /nonexistent 2>/dev/null || rc=$?; test "$rc" -eq 2
+    rc=0; ./build/squfs create "$IMG" /dirA 2>/dev/null || rc=$?; test "$rc" -eq 17
+    rc=0; ./build/squfs mkdir "$IMG" /file1/child 2>/dev/null || rc=$?; test "$rc" -eq 22
+    rc=0; ./build/squfs unlink "$IMG" /dirA 2>/dev/null || rc=$?; test "$rc" -eq 22
+    rc=0; ./build/squfs rename "$IMG" /file1 /dirA 2>/dev/null || rc=$?; test "$rc" -eq 22
+    # EROFS=30 on a read-only-permission image (non-root runner)
+    if [ "$(id -u)" != "0" ]; then
+        chmod a-w "$IMG"
+        rc=0; ./build/squfs create "$IMG" /rotest 2>/dev/null || rc=$?; test "$rc" -eq 30
+        chmod u+w "$IMG"
+    fi
+'
+run_one "cli_mkimg_inodes" bash -c '
+    set -euo pipefail
+    IMG="'"$TMPCLI"'/inodes.img"
+    ./build/squfs mkimg "$IMG" --size 2MiB --inodes 512
+    ./build/squfs verify "$IMG" --json | grep -q "\"inode_count\": 512"
 '
 
 echo "SUMMARY: PASS=$PASS FAIL=$FAIL"

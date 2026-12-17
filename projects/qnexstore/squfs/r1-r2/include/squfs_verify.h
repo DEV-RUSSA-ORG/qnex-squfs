@@ -25,6 +25,16 @@ struct VerifyReport {
     uint32_t wal_applied = 0;
     uint32_t wal_invalid_headers = 0;
     uint32_t wal_payload_errors = 0;
+    // Increment 04: metadata revision 1 integrity
+    uint32_t meta_rev = 0;
+    uint32_t meta_bitmap_quanta = 0;
+    uint32_t meta_inode_quanta = 0;
+    uint32_t meta_inode_count = 0;
+    uint32_t meta_inodes_used = 0;
+    uint64_t meta_extents_used = 0;
+    uint32_t meta_dir_quanta = 0;
+    uint32_t meta_errors = 0;
+    bool root_ok = false;
     std::string error;
     std::string to_json() const;
 };
