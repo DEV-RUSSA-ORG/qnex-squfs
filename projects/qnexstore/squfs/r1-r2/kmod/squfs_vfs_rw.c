@@ -583,9 +583,15 @@ static int squfs_write_quantum(struct super_block *sb, __u64 offset,
 	return 0;
 }
 
+/*
+ * Durability boundary for one WAL phase. The user-space engine fdatasyncs
+ * the image file, which issues a device FLUSH; the kernel analog is
+ * blkdev_issue_flush (a plain sync_blockdev would stop at the page cache of
+ * a stacked/loop backing device and lose the write on a host power cut).
+ */
 static int squfs_dev_flush(struct super_block *sb)
 {
-	return sync_blockdev(sb->s_bdev) < 0 ? -EIO : 0;
+	return blkdev_issue_flush(sb->s_bdev);
 }
 
 /* Generic byte-range read/write over the buffer cache (any alignment). */
