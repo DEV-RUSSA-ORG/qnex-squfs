@@ -291,7 +291,8 @@ losetup -d /dev/loop4
 echo "ok: degraded mount (backup superblock) - read-only, EROFS, reads intact"
 
 printf '%s' "$MARKER" | dd of=/dev/vda bs=1 count=13 conv=notrunc 2>/dev/null || fail "write marker"
-echo "ok: marker written - SysRq hard reset now (no sync: dirty pages must die)"
+fsync /dev/vda || fail "fsync marker"
+echo "ok: marker written and flushed (fsync /dev/vda only; loop dirty pages must die)"
 echo b > /proc/sysrq-trigger
 sleep 5
 fail "SysRq reset did not reboot"
