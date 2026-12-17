@@ -166,7 +166,7 @@ inline int obj_heal(int fd, uint64_t ctx, const qmem_handle& h) {
 }
 
 inline int teleport(int fd, uint64_t ctx, const qmem_handle& h,
-                    uint64_t new_owner, uint32_t src_plane) {
+                    uint64_t new_owner, uint32_t src_plane, qmem_handle& out) {
     qmem_ioc_teleport k{};
     k.abi_version = QNEX_QMEM_ABI_VERSION;
     k.struct_size = sizeof(k);
@@ -174,7 +174,9 @@ inline int teleport(int fd, uint64_t ctx, const qmem_handle& h,
     k.handle = h;
     k.new_owner = new_owner;
     k.src_plane = src_plane;
-    return xioctl(fd, QMEM_IOC_TELEPORT, &k);
+    int rc = xioctl(fd, QMEM_IOC_TELEPORT, &k);
+    if (rc == 0) out = k.new_handle;
+    return rc;
 }
 
 inline int handoff(int fd, uint64_t ctx, const qmem_handle& h, uint32_t new_owner,

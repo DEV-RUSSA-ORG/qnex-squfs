@@ -295,23 +295,27 @@ int main() {
         qmem_ioc_describe d0{};
         CHECK(qmemk::describe(fd, tctx, h, d0) == 0);
         CHECK(qt.teleport(0, 2, 0) == 0);
-        CHECK(qmemk::teleport(fd, tctx, h, 2, 0) == 0);
+        qmem_handle ht{};
+        CHECK(qmemk::teleport(fd, tctx, h, 2, 0, ht) == 0);
         uint64_t u_epoch1 = qt.epoch();
         qmem_ioc_describe d1{};
-        CHECK(qmemk::describe(fd, tctx, h, d1) == 0);
+        CHECK(qmemk::describe(fd, tctx, ht, d1) == 0);
         CHECK(u_epoch1 == u_epoch0 + 1);
         CHECK(d1.epoch == d0.epoch + 1);
+        CHECK(QMEM_H_ID(ht) == QMEM_H_ID(h));
         CHECK(qt.verify() == 0);
         uint32_t vb = 0;
         CHECK(qmemk::verify(fd, tctx, vb) == 0 && vb == 0);
         CHECK(qt.fetch(exp, sizeof(exp)) == (int)sizeof(exp));
         uint8_t got[QMEM_PAGE_BYTES];
-        CHECK(qmemk::page_read(fd, tctx, h, 0, got, sizeof(got)) == 0);
+        CHECK(qmemk::page_read(fd, tctx, ht, 0, got, sizeof(got)) == 0);
         CHECK(std::memcmp(exp, got, QMEM_DUPLET_BYTES) == 0);
+        // the pre-teleport handle is stale (epoch moved)
+        CHECK(qmemk::page_read(fd, tctx, h, 0, got, sizeof(got)) == -ESTALE);
         std::cout << "ok: teleport handoff owner 1->2, etalon epoch " << u_epoch0
                      << "->" << u_epoch1 << ", kernel epoch " << d0.epoch << "->"
-                     << d1.epoch << ", data intact both sides\n";
-        CHECK(qmemk::free_obj(fd, tctx, h) == 0);
+                     << d1.epoch << ", data intact, old handle dead\n";
+        CHECK(qmemk::free_obj(fd, tctx, ht) == 0);
         CHECK(qmemk::ctx_destroy(fd, tctx) == 0);
     }
 

@@ -78,8 +78,16 @@ ssh -o BatchMode=yes ai.lan "
         echo 'ERROR: disposable QEMU process still running' >&2
         exit 1
     fi
-    rm -rf '$KCACHE'
-    podman rmi -f localhost/squfs-qmem-kernel-builder:debian12 >/dev/null 2>&1 || true
+    if [ '$KEEP_KERNEL_CACHE' = '1' ] && [ -f '$WORK/vm/vmlinuz' ]; then
+        rm -rf '$KCACHE'
+        mkdir -p '$KCACHE/vm' '$KCACHE/logs'
+        cp -a '$WORK/ksrc' '$WORK/kmods' '$KCACHE/'
+        cp -a '$WORK/vm/vmlinuz' '$WORK/vm/kernel.config' '$WORK/vm/System.map' '$WORK/vm/Module.symvers' '$WORK/vm/kernelrelease' '$KCACHE/vm/'
+        cp -a '$WORK/logs/kernel-'* '$KCACHE/logs/'
+    else
+        rm -rf '$KCACHE'
+        podman rmi -f localhost/squfs-qmem-kernel-builder:debian12 >/dev/null 2>&1 || true
+    fi
     rm -rf '$WORK'
     test ! -e '$WORK'
     podman rmi -f localhost/squfs-qmem-vm-builder:debian12 >/dev/null 2>&1 || true
@@ -88,7 +96,11 @@ ssh -o BatchMode=yes ai.lan "
         echo 'ERROR: host /dev/qnex* or qnex module present' >&2
         exit 1
     fi
-    echo 'QMEM-VM-OVERLAY-KERNEL-TREE-CACHE-AND-CONTAINERS-DELETED: $WORK and $KCACHE removed; host kernel/devices untouched'
+    if [ '$KEEP_KERNEL_CACHE' = '1' ]; then
+        echo 'QMEM-VM-OVERLAY-AND-VM-CONTAINER-DELETED: $WORK removed (dev kernel cache kept at $KCACHE); host kernel/devices untouched'
+    else
+        echo 'QMEM-VM-OVERLAY-KERNEL-TREE-CACHE-AND-CONTAINERS-DELETED: $WORK and $KCACHE removed; host kernel/devices untouched'
+    fi
 " 2>&1 | tee "$LOCAL_LOG/cleanup.log"
 
 if [ "$RUN_RC" -ne 0 ]; then

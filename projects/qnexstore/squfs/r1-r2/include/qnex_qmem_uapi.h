@@ -213,6 +213,7 @@ struct qmem_ioc_teleport {
     qmem_u64 new_owner;
     qmem_u32 src_plane;
     qmem_u32 pad;
+    struct qmem_handle new_handle;  /* out: epoch-bumped handle */
 };
 
 struct qmem_ioc_stats {

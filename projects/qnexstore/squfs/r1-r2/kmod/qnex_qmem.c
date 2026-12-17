@@ -878,6 +878,8 @@ static long qmem_ioc_teleport(struct qmem_ctx *ctx, struct qmem_ioc_teleport *k)
     qmem_write_lane(ctx, c->slot_idx, h1, k->new_owner);
     epoch = (u64)atomic64_inc_return(&ctx->epoch_counter);
     c->own_word = (u64)c->owner | (epoch << 8);
+    k->new_handle = QMEM_MK_H(c->slot_idx, c->generation, (u32)epoch,
+                              c->owner, c->rights);
     ctx->teleports++;
     return 0;
 }
@@ -1118,8 +1120,8 @@ static long qmem_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
         QMEM_CTX_CMD_NOCOPYBACK(QMEM_IOC_CORRUPT_BOTH, struct qmem_ioc_corrupt,
                                 qmem_ioc_corrupt_both(ctx, k.lane))
     case QMEM_IOC_TELEPORT:
-        QMEM_CTX_CMD_NOCOPYBACK(QMEM_IOC_TELEPORT, struct qmem_ioc_teleport,
-                                qmem_ioc_teleport(ctx, &k))
+        QMEM_CTX_CMD(QMEM_IOC_TELEPORT, struct qmem_ioc_teleport,
+                     qmem_ioc_teleport(ctx, &k))
     case QMEM_IOC_OBJ_HEAL:
         QMEM_CTX_CMD_NOCOPYBACK(QMEM_IOC_OBJ_HEAL, struct qmem_ioc_obj_heal,
                                 qmem_ioc_obj_heal(ctx, &k.handle))
