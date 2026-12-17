@@ -16,7 +16,7 @@ IMAGE="localhost/squfs-qmem-vm-builder:debian12"
 rm -rf "$ROOTFS" "$BUILD"
 mkdir -p "$BUILD" "$ROOTFS"/{bin,sbin,proc,sys,dev,tmp,etc,lib/modules} "$VM" "$WORK/logs"
 cp "$VM/kernel.config" "$ROOTFS/etc/kernel-config"
-cp "$WORK/logs/kernel-config-6.1.176-qnex-kasan" "$WORK/logs/kernel-config.used"
+cp "$VM/kernel.config" "$WORK/logs/kernel-config.used"
 
 for m in virtio virtio_ring virtio_pci_modern_dev virtio_pci_legacy_dev virtio_pci virtio_blk brd loop streebog_generic; do
     cp "$WORK/kmods/$m.ko" "$ROOTFS/lib/modules/"
