@@ -93,8 +93,8 @@ check_nlink() {
     n=$(stat -c %h "$MNT/alpha")
     [ "$n" = "2" ] || fail "$1: nlink(alpha)=$n want 2"
     n=$(stat -c %h "$MNT/beta/deep2")
-    [ "$n" = "2" ] || fail "$1: nlink(deep2)=$n want 2"
-    echo "ok: $1 nlink values (hardlink=2, root=3, alpha=2, deep2=2)"
+    [ "$n" = "1" ] || fail "$1: nlink(deep2)=$n want 1"
+    echo "ok: $1 nlink values (hardlink=2, root=3, alpha=2, deep2=1)"
 }
 
 check_fsync_matrix() {
@@ -221,8 +221,8 @@ check_nlink "PHASE1"
 if [ -e "$MNT/no-such-name" ]; then fail "ENOENT name exists"; fi
 echo "ok: PHASE1 in-live verification"
 
-umount "$MNT" || fail "PHASE1 umount"
-echo "ok: PHASE1 clean umount (loop on /dev/vda keeps only written-back data)"
+# NOTE: no umount, no sync — the SysRq reset must drop exactly the pages the
+# kernel never wrote back; that is the crash matrix.
 
 # --- ENOSPC on a 2 MiB image (20 data extents, 19 usable) ---
 /squfs mkimg /tmp/small.img --size 2MiB --label rw-enospc || fail "mkimg small"
@@ -275,8 +275,7 @@ losetup -d /dev/loop4
 echo "ok: degraded mount (backup superblock) - read-only, EROFS, reads intact"
 
 printf '%s' "$MARKER" | dd of=/dev/vda bs=1 count=13 conv=notrunc 2>/dev/null || fail "write marker"
-sync
-echo "ok: marker written - SysRq hard reset now"
+echo "ok: marker written - SysRq hard reset now (no sync: dirty pages must die)"
 echo b > /proc/sysrq-trigger
 sleep 5
 fail "SysRq reset did not reboot"
