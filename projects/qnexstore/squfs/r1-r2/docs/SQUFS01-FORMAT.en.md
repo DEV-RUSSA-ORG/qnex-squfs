@@ -143,11 +143,20 @@ Each `create/mkdir/link/unlink/rename/truncate` operation collects the dirty met
 through the shared protocol of § 4. Recovery: § 5 (META branch). Error mapping:
 `ENOSPC` (no extents/inodes/directory space), `EEXIST`, `ENOENT`, `EROFS`, `EIO`, `EINVAL`.
 
-## 9. Hash Byte Order
+## 9. Snapshots and rollback (increment R1-R2-06, ADR-116)
+A namespace consistency point: a full copy of the metadata (K bitmap quanta + T inode-table quanta + D written directory quanta) in a run of contiguous data extents; the manifest is the last quantum of the run.
+
+**Anchor** (2 quanta at offsets 8192 and 16384, alternating by `seq`): `magic[8]="QNXSNCT1"`, `version`, `seq` (A/B selection on torn writes), `head_qidx` (absolute quantum index of the head manifest; `0xffffffff` = empty), `snap_count`, `volume_epoch`, `streebog256[32]` (over the whole quantum, field zeroed).
+
+**Manifest** `QNXSNP01` (8 KiB): `magic[8]`, `version`, `name_len`, `name[48]`, `created_unix`, `wal_epoch` (last acked WAL seq at creation), `bm_quanta` (K), `in_quanta` (T), `dir_quanta` (D), `payload_extent0`, `payload_extents`, `prev_qidx`/`prev_valid` (newest-first chain), `payload_quanta` (K+T+D), `streebog256[32]`, then `entries[D]` of 8 bytes each: `{target_qidx u32, ino u32}`. Payload layout: linear quanta `[0,K)` bitmap, `[K,K+T)` inode table, `[K+T,K+T+D)` directory quantum images in entries order.
+
+**Protocol:** creation journals the manifest as a `WAL_TYPE_SNAPSHOT` transaction (type=2, payload = 1 quantum, `quanta[0].offset_in_extent` = absolute manifest quantum index); visibility arrives with the anchor store (direct write+fdatasync, A/B). Delete relinks the predecessor (anchor or manifest) with the same transaction. Rollback restores images in `WAL_TYPE_META` batches (<=8 quanta; inode table/directories first, **bitmap strictly last**), frees the truncated snapshots' runs (WAL-zeroing included) and erases the whole WAL region. A repeated rollback to the same target yields a byte-identical image. File data is not copied (rev1 never rewrites data in place; COW protection is via CAS pins, ADR-113).
+
+## 10. Hash Byte Order
 All multi-byte integers are little-endian. Streebog-256/512 digests are stored in **canonical RFC 6986 §10 byte order**
 (the `squfs::streebog256/512` wrapper reverses libgcrypt's little-endian output).
 
-## 10. Legacy
+## 11. Legacy
 `meta_rev = 0` (increment 01–03 images, kvolinit) keeps opening the old way: `data_offset = 655360`,
 the WAL holds only DATA transactions, and the `type` field of old headers reads as `0` (zeros in `reserved_pad`).
 There is no backward compatibility with the old QNEXFS01 format.

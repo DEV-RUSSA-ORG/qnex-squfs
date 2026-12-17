@@ -20,7 +20,7 @@ run_one() {
 for t in test_streebog test_secded test_geometry test_superblock test_wal_crash test_corruption test_probe test_abi_negotiation \
          test_bitmap test_inode test_dir test_namespace test_wal_ns_crash test_qmem_gf2 \
          test_scsi_engine test_iscsi_target test_nfsd test_torus_tele \
-         test_cas test_cas_hardening; do
+         test_cas test_cas_hardening test_snap test_snap_crash test_snap_gc test_meta_fuzz; do
     run_one "$t" "./build/$t"
 done
 
@@ -110,6 +110,48 @@ run_one "cli_mkimg_inodes" bash -c '
     IMG="'"$TMPCLI"'/inodes.img"
     ./build/squfs mkimg "$IMG" --size 2MiB --inodes 512
     ./build/squfs verify "$IMG" --json | grep -q "\"inode_count\": 512"
+'
+run_one "cli_snapshots_rollback" bash -c '
+    set -euo pipefail
+    IMG="'"$TMPCLI"'/snap.img"
+    ./build/squfs mkimg "$IMG" --size 8MiB --label cli-snap
+    ./build/squfs mkdir "$IMG" /a
+    ./build/squfs mkdir "$IMG" /a/b
+    ./build/squfs create "$IMG" /a/f1
+    ./build/squfs truncate "$IMG" /a/f1 --size 8192
+    ./build/squfs snapshot "$IMG" s1 | grep -q "snapshot ok: s1"
+    ./build/squfs create "$IMG" /a/new
+    ./build/squfs unlink "$IMG" /a/f1
+    # live vs snapshot view
+    ./build/squfs ls "$IMG" /a | grep -q "name=new"
+    ! ./build/squfs ls "$IMG" /a --snap s1 | grep -q "name=new"
+    ./build/squfs ls "$IMG" /a --snap s1 | grep -q "name=f1"
+    # error codes: EEXIST=17, ENOENT=2
+    rc=0; ./build/squfs snapshot "$IMG" s1 2>/dev/null || rc=$?; test "$rc" -eq 17
+    rc=0; ./build/squfs ls "$IMG" /a --snap nope 2>/dev/null || rc=$?; test "$rc" -eq 2
+    # second snapshot, listing newest-first
+    ./build/squfs snapshot "$IMG" s2 >/dev/null
+    ./build/squfs snapshot "$IMG" | head -1 | grep -q "name=s2"
+    # rollback: s1 restored (f1 back with its size), s2 truncated away
+    ./build/squfs rollback "$IMG" s1 | grep -q "rollback ok: s1"
+    ./build/squfs ls "$IMG" /a | grep -q "name=f1"
+    ./build/squfs stat "$IMG" /a/f1 | grep -q "size=8192"
+    rc=0; ./build/squfs ls "$IMG" /a --snap s2 2>/dev/null || rc=$?; test "$rc" -eq 2
+    ./build/squfs verify "$IMG" --json | grep -q "\"ok\": true"
+    # read-only file read through the snapshot view
+    ./build/squfs read "$IMG" --snap s1 /a/f1 --len 4096 --out "'"$TMPCLI"'/snap-read.bin"
+    test "$(stat -c %s "'"$TMPCLI"'/snap-read.bin")" -eq 4096
+    # rollback idempotence at the CLI level (same result, still consistent)
+    ./build/squfs rollback "$IMG" s1
+    ./build/squfs verify "$IMG" --json | grep -q "\"ok\": true"
+    # explicit rm only
+    ./build/squfs create "$IMG" /junk >/dev/null
+    ./build/squfs unlink "$IMG" /junk >/dev/null
+    ./build/squfs snapshot "$IMG" | grep -q "name=s1"
+    ./build/squfs snapshot rm "$IMG" s1 | grep -q "snapshot rm ok: s1"
+    rc=0; ./build/squfs snapshot rm "$IMG" s1 2>/dev/null || rc=$?; test "$rc" -eq 2
+    ./build/squfs snapshot "$IMG" | (! grep -q "name=")
+    ./build/squfs verify "$IMG" --json | grep -q "\"ok\": true"
 '
 run_one "cli_cas_bench" bash -c '
     set -euo pipefail
