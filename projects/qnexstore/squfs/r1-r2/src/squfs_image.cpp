@@ -13,17 +13,68 @@
 
 namespace squfs {
 
-static void sb_checksums(const SuperblockV1& in, uint8_t& secded, uint32_t& crc, uint8_t hash[32]) {
-    uint8_t buf[192];
+// SECDED-protected superblock body: [0..20) + [24..148) = 36 little-endian words.
+static void sb_secded_body(const SuperblockV1& in, uint8_t* body) {
+    const uint8_t* raw = reinterpret_cast<const uint8_t*>(&in);
+    std::memcpy(body, raw, 20);
+    std::memcpy(body + 20, raw + 24, 124);
+}
+
+// SECDED-protected WAL header body: [0..36) + [40..392) = 97 little-endian words.
+static void wal_secded_body(const WalTxnHeaderV1& in, uint8_t* body) {
+    const uint8_t* raw = reinterpret_cast<const uint8_t*>(&in);
+    std::memcpy(body, raw, 36);
+    std::memcpy(body + 36, raw + 40, 352);
+}
+
+// SECDED repair pass over a metadata body: single-bit errors are corrected in
+// place (data words, stored code bytes and the fold byte); double-bit errors
+// and worse are reported as failure, never mis-fixed. Returns false when the
+// body cannot be made consistent with its codes.
+static bool secded_repair_body(uint8_t* raw, size_t head_len, size_t body_gap_off, size_t body_gap_len,
+                               uint8_t* body, size_t body_len, uint8_t* stored_codes, size_t ncodes,
+                               uint8_t& fold_byte, bool& repaired) {
+    repaired = false;
+    uint8_t codes_from_data[SQUFS_WAL_SECDED_WORDS];
+    secded_block_encode(body, body_len, codes_from_data, ncodes);
+    const uint8_t fold_from_data = secded_block_fold(codes_from_data, ncodes);
+    if (std::memcmp(codes_from_data, stored_codes, ncodes) == 0 && fold_from_data == fold_byte) return true;
+
+    uint8_t fixed[SQUFS_WAL_SECDED_WORDS * 4];
+    std::memcpy(fixed, body, body_len);
+    const SecdedStatus st = secded_block_decode(fixed, body_len, stored_codes, ncodes);
+    if (st == SecdedStatus::DoubleError || st == SecdedStatus::Uncorrectable) return false;
+
+    uint8_t fixed_codes[SQUFS_WAL_SECDED_WORDS];
+    secded_block_encode(fixed, body_len, fixed_codes, ncodes);
+    if (std::memcmp(fixed, body, body_len) != 0) {
+        std::memcpy(raw, fixed, head_len);
+        std::memcpy(raw + body_gap_off, fixed + head_len, body_gap_len);
+        repaired = true;
+    }
+    if (std::memcmp(fixed_codes, stored_codes, ncodes) != 0) {
+        std::memcpy(stored_codes, fixed_codes, ncodes);
+        repaired = true;
+    }
+    const uint8_t fixed_fold = secded_block_fold(fixed_codes, ncodes);
+    if (fixed_fold != fold_byte) {
+        fold_byte = fixed_fold;
+        repaired = true;
+    }
+    return repaired;
+}
+
+static void sb_checksums(const SuperblockV1& in, uint8_t& secded, uint8_t codes[SQUFS_SB_SECDED_WORDS],
+                         uint32_t& crc, uint8_t hash[32]) {
+    uint8_t buf[160];
     std::memcpy(buf, &in, sizeof(buf));
     std::memset(buf + 20, 0, 4);
     buf[148] = 0;
-    std::memset(buf + 160, 0, 32);
 
     uint8_t body[20 + 124];
-    std::memcpy(body, buf, 20);
-    std::memcpy(body + 20, buf + 24, 124);
-    secded = secded32_encode(body, sizeof(body));
+    sb_secded_body(in, body);
+    secded_block_encode(body, sizeof(body), codes, SQUFS_SB_SECDED_WORDS);
+    secded = secded_block_fold(codes, SQUFS_SB_SECDED_WORDS);
 
     buf[148] = secded;
     crc = crc32c(buf, 20) ^ crc32c(buf + 24, 160 - 24);
@@ -35,13 +86,27 @@ void seal_sb(SuperblockV1& sb) {
     uint8_t hash[32];
     uint8_t secded = 0;
     uint32_t crc = 0;
-    sb_checksums(sb, secded, crc, hash);
+    sb.secded = 0;
+    sb_checksums(sb, secded, sb.secded_words, crc, hash);
     sb.secded = secded;
     sb.header_crc32c = crc;
     std::memcpy(sb.streebog256, hash, 32);
 }
 
-SbStatus validate_sb(const SuperblockV1& sb, uint64_t file_bytes) {
+SbStatus validate_sb(SuperblockV1& sb, uint64_t file_bytes, bool* corrected) {
+    if (corrected) *corrected = false;
+
+    // SECDED first: a single-bit error anywhere in the protected body (magic,
+    // version and geometry included) is repaired before the field checks.
+    uint8_t body[20 + 124];
+    sb_secded_body(sb, body);
+    uint8_t* raw = reinterpret_cast<uint8_t*>(&sb);
+    bool repaired = false;
+    if (!secded_repair_body(raw, 20, 24, 124, body, sizeof(body), sb.secded_words, SQUFS_SB_SECDED_WORDS,
+                            sb.secded, repaired))
+        return SbStatus::Corrupt;
+    if (corrected) *corrected = repaired;
+
     if (std::memcmp(sb.magic, SQUFS_MAGIC, 8) != 0) return SbStatus::Corrupt;
     if (sb.version != SQUFS_VERSION) return SbStatus::BadVersion;
     if (!valid_geometry(sb.quantum_bytes, sb.extent_bytes)) return SbStatus::BadGeometry;
@@ -51,9 +116,9 @@ SbStatus validate_sb(const SuperblockV1& sb, uint64_t file_bytes) {
         return SbStatus::BadGeometry;
     if (sb.extent_count != (file_bytes - SQUFS_DATA_OFFSET) / SQUFS_EXTENT_BYTES) return SbStatus::BadGeometry;
 
-    uint8_t secded = 0, hash[32];
+    uint8_t secded = 0, hash[32], codes[SQUFS_SB_SECDED_WORDS];
     uint32_t crc = 0;
-    sb_checksums(sb, secded, crc, hash);
+    sb_checksums(sb, secded, codes, crc, hash);
     if (secded != sb.secded) return SbStatus::Corrupt;
     if (crc != sb.header_crc32c) return SbStatus::Corrupt;
     if (std::memcmp(hash, sb.streebog256, 32) != 0) return SbStatus::Corrupt;
@@ -65,21 +130,41 @@ static void wal_header_checksums(const WalTxnHeaderV1& in, uint8_t& secded, uint
     std::memcpy(buf, &in, sizeof(buf));
     std::memset(buf + 36, 0, 4);
     buf[392] = 0;
-    secded = secded32_encode(buf, 36) ^ secded32_encode(buf + 40, 400 - 40);
+    uint8_t body[36 + 352];
+    wal_secded_body(in, body);
+    uint8_t codes[SQUFS_WAL_SECDED_WORDS];
+    secded_block_encode(body, sizeof(body), codes, SQUFS_WAL_SECDED_WORDS);
+    secded = secded_block_fold(codes, SQUFS_WAL_SECDED_WORDS);
     crc = crc32c(buf, 36) ^ crc32c(buf + 40, 400 - 40);
 }
 
 void seal_wal_header(WalTxnHeaderV1& h) {
-    uint8_t secded = 0;
-    uint32_t crc = 0;
+    uint8_t body[36 + 352];
+    wal_secded_body(h, body);
     h.header_crc32c = 0;
     h.secded = 0;
-    wal_header_checksums(h, secded, crc);
-    h.secded = secded;
-    h.header_crc32c = crc;
+    secded_block_encode(body, sizeof(body), h.secded_words, SQUFS_WAL_SECDED_WORDS);
+    h.secded = secded_block_fold(h.secded_words, SQUFS_WAL_SECDED_WORDS);
+    uint8_t buf[400];
+    std::memcpy(buf, &h, sizeof(buf));
+    std::memset(buf + 36, 0, 4);
+    buf[392] = 0;
+    h.header_crc32c = crc32c(buf, 36) ^ crc32c(buf + 40, 400 - 40);
 }
 
-bool validate_wal_header(const WalTxnHeaderV1& h) {
+bool validate_wal_header(WalTxnHeaderV1& h, bool* corrected) {
+    if (corrected) *corrected = false;
+
+    // SECDED repair pass first (see validate_sb).
+    uint8_t body[36 + 352];
+    wal_secded_body(h, body);
+    uint8_t* raw = reinterpret_cast<uint8_t*>(&h);
+    bool repaired = false;
+    if (!secded_repair_body(raw, 36, 40, 352, body, sizeof(body), h.secded_words, SQUFS_WAL_SECDED_WORDS,
+                            h.secded, repaired))
+        return false;
+    if (corrected) *corrected = repaired;
+
     if (std::memcmp(h.magic, SQUFS_WAL_MAGIC, 8) != 0) return false;
     if (h.version != SQUFS_VERSION) return false;
     if (h.state < WAL_ST_PREPARED || h.state > WAL_ST_APPLIED) return false;
@@ -176,7 +261,19 @@ static SbStatus load_sb(Image& img, uint64_t offset, uint64_t file_bytes, Superb
     uint8_t q[SQUFS_QUANTUM_BYTES];
     if (img.read_at(offset, q, sizeof(q)) != 0) return SbStatus::Corrupt;
     std::memcpy(&out, q, sizeof(out));
-    return validate_sb(out, file_bytes);
+    bool corrected = false;
+    SbStatus st = validate_sb(out, file_bytes, &corrected);
+    if (st == SbStatus::Ok && corrected && img.writable()) {
+        // self-heal: persist the repaired superblock quantum
+        uint8_t fixed_q[SQUFS_QUANTUM_BYTES];
+        std::memcpy(fixed_q, q, sizeof(fixed_q));
+        std::memcpy(fixed_q, &out, sizeof(out));
+        if (img.write_at(offset, fixed_q, sizeof(fixed_q)) == 0) {
+            std::fprintf(stderr, "squfs: secded: repaired single-bit error in superblock at offset %llu\n",
+                         static_cast<unsigned long long>(offset));
+        }
+    }
+    return st;
 }
 
 int Image::open_common(const std::string& path, bool rw, std::string& err) {

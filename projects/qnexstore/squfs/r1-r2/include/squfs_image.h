@@ -18,9 +18,12 @@ struct OpenInfo {
 };
 
 void seal_sb(SuperblockV1& sb);
-SbStatus validate_sb(const SuperblockV1& sb, uint64_t file_bytes);
+// Validates and, on a single-bit error, repairs sb in place (SECDED correction
+// before CRC32C/Streebog). *corrected (if given) reports an in-memory repair.
+SbStatus validate_sb(SuperblockV1& sb, uint64_t file_bytes, bool* corrected = nullptr);
 void seal_wal_header(WalTxnHeaderV1& h);
-bool validate_wal_header(const WalTxnHeaderV1& h);
+// Same contract as validate_sb for one WAL txn header.
+bool validate_wal_header(WalTxnHeaderV1& h, bool* corrected = nullptr);
 bool wal_header_all_zero(const WalTxnHeaderV1& h);
 
 class Image {

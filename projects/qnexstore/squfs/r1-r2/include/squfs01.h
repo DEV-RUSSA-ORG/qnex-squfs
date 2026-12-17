@@ -21,6 +21,12 @@ constexpr uint32_t SQUFS_WAL_MAX_TXN     = SQUFS_WAL_QUANTA / SQUFS_WAL_TXN_QUAN
 constexpr uint64_t SQUFS_DATA_OFFSET     = SQUFS_WAL_OFFSET + (uint64_t)SQUFS_WAL_QUANTA * SQUFS_QUANTUM_BYTES;
 constexpr uint64_t SQUFS_MIN_EXTENTS     = 8;
 
+// SECDED coverage: one Hamming(39,32) code byte per 32-bit word of the protected body.
+// The WAL fold slot at 392 and reserved_pad stay outside the SECDED body: the fold
+// byte is self-checking, the pad bytes are covered by header_crc32c.
+constexpr uint32_t SQUFS_SB_SECDED_WORDS  = (20 + 124) / 4;   // [0..20) + [24..148)
+constexpr uint32_t SQUFS_WAL_SECDED_WORDS = (36 + 352) / 4;   // [0..36) + [40..392)
+
 constexpr uint32_t WAL_ST_EMPTY     = 0;
 constexpr uint32_t WAL_ST_PREPARED  = 1;
 constexpr uint32_t WAL_ST_COMMITTED = 2;
@@ -42,15 +48,17 @@ struct __attribute__((packed)) SuperblockV1 {
     char     label[32];
     uint32_t seq;
     uint32_t reserved_geom[8];
-    uint8_t  secded;
+    uint8_t  secded;                                  // XOR fold of secded_words (fast reject)
     uint8_t  reserved1[11];
     uint8_t  streebog256[32];
-    uint8_t  reserved2[2048 - 192];
+    uint8_t  secded_words[SQUFS_SB_SECDED_WORDS];     // per-word codes over [0..20)+[24..148)
+    uint8_t  reserved2[2048 - 192 - SQUFS_SB_SECDED_WORDS];
 };
 static_assert(sizeof(SuperblockV1) == 2048, "SuperblockV1 must be 2048 bytes");
 static_assert(offsetof(SuperblockV1, header_crc32c) == 20, "SB header_crc32c at 20");
 static_assert(offsetof(SuperblockV1, secded) == 148, "SB secded at 148");
 static_assert(offsetof(SuperblockV1, streebog256) == 160, "SB streebog256 at 160");
+static_assert(offsetof(SuperblockV1, secded_words) == 192, "SB secded_words at 192");
 
 struct __attribute__((packed)) WalQuantumDesc {
     uint32_t crc32c;
@@ -69,15 +77,17 @@ struct __attribute__((packed)) WalTxnHeaderV1 {
     uint32_t header_crc32c;
     WalQuantumDesc quanta[8];
     uint8_t  extent_streebog[32];
-    uint8_t  secded;
+    uint8_t  secded;                                   // XOR fold of secded_words (fast reject)
     uint8_t  reserved_pad[7];
-    uint8_t  reserved[8192 - 400];
+    uint8_t  secded_words[SQUFS_WAL_SECDED_WORDS];     // per-word codes over [0..36)+[40..400)
+    uint8_t  reserved[8192 - 400 - SQUFS_WAL_SECDED_WORDS];
 };
 static_assert(sizeof(WalTxnHeaderV1) == SQUFS_QUANTUM_BYTES, "WalTxnHeaderV1 must be 8 KiB");
 static_assert(offsetof(WalTxnHeaderV1, state) == 12, "state must be at offset 12");
 static_assert(offsetof(WalTxnHeaderV1, header_crc32c) == 36, "WAL header_crc32c at 36");
 static_assert(offsetof(WalTxnHeaderV1, quanta) == 40, "WAL quanta at 40");
 static_assert(offsetof(WalTxnHeaderV1, secded) == 392, "WAL secded at 392");
+static_assert(offsetof(WalTxnHeaderV1, secded_words) == 400, "WAL secded_words at 400");
 
 inline bool valid_geometry(uint32_t quantum_bytes, uint32_t extent_bytes) {
     return quantum_bytes == SQUFS_QUANTUM_BYTES && extent_bytes == SQUFS_EXTENT_BYTES;

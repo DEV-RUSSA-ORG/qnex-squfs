@@ -46,8 +46,9 @@ struct __attribute__((packed)) CtrlBlock {
     uint64_t ack_seq_before;
     uint8_t  region_hash_pre[64];
     uint32_t crc32c;
-    uint8_t  secded;
-    uint8_t  pad[8192 - 133];
+    uint8_t  secded;                            // XOR fold of secded_words
+    uint8_t  secded_words[32];                  // Hamming(39,32) per 32-bit word over [0..128)
+    uint8_t  pad[8192 - 133 - 32];
 };
 static_assert(sizeof(CtrlBlock) == 8192, "CtrlBlock must be exactly one 8 KiB quantum");
 
@@ -85,15 +86,20 @@ static void make_seeds(uint32_t fp, uint32_t rep, uint64_t& base, uint64_t& old_
 static void seal_ctrl(CtrlBlock& c) {
     c.crc32c = 0;
     c.secded = 0;
-    c.secded = secded32_encode(reinterpret_cast<const uint8_t*>(&c), offsetof(CtrlBlock, crc32c));
+    secded_block_encode(reinterpret_cast<const uint8_t*>(&c), offsetof(CtrlBlock, crc32c),
+                        c.secded_words, sizeof(c.secded_words));
+    c.secded = secded_block_fold(c.secded_words, sizeof(c.secded_words));
     c.crc32c = crc32c(reinterpret_cast<const uint8_t*>(&c), offsetof(CtrlBlock, crc32c));
 }
 
 static bool valid_ctrl(const CtrlBlock& c) {
     if (std::memcmp(c.magic, "SQ03VM01", 8) != 0 || c.version != 1) return false;
-    uint8_t sec = secded32_encode(reinterpret_cast<const uint8_t*>(&c), offsetof(CtrlBlock, crc32c));
+    uint8_t codes[32];
+    secded_block_encode(reinterpret_cast<const uint8_t*>(&c), offsetof(CtrlBlock, crc32c),
+                        codes, sizeof(codes));
     uint32_t crc = crc32c(reinterpret_cast<const uint8_t*>(&c), offsetof(CtrlBlock, crc32c));
-    return sec == c.secded && crc == c.crc32c;
+    return std::memcmp(codes, c.secded_words, sizeof(codes)) == 0 && secded_block_fold(codes, sizeof(codes)) == c.secded &&
+           crc == c.crc32c;
 }
 
 static void seal_rec(ResultRecord& r) {
