@@ -2866,6 +2866,10 @@ static int squfs_read_folio(struct file *file, struct folio *folio)
 	if (ret != 0)
 		goto fail;
 
+	pr_info("squfs_rw: DBG rf ino=%lu folio=%lx mapping=%lx host=%li idx=%lu nrpages=%lu size=%lld\n",
+		inode->i_ino, (unsigned long)&folio->page, (unsigned long)folio->mapping,
+		folio->mapping ? (long)folio->mapping->host->i_ino : -1L,
+		folio->index, folio->mapping ? folio->mapping->nrpages : 0, size);
 	kaddr = kmap_local_page(&folio->page);
 	if (pos >= size) {
 		memset(kaddr, 0, PAGE_SIZE); /* reads past EOF: zeros */
@@ -2973,6 +2977,8 @@ static int squfs_write_begin(struct file *file, struct address_space *mapping,
 	page = grab_cache_page_write_begin(mapping, pos >> PAGE_SHIFT);
 	if (!page)
 		return -ENOMEM;
+	pr_info("squfs_rw: DBG write_begin ino=%lu pos=%lld len=%u uptodate=%d\n",
+		inode->i_ino, pos, len, PageUptodate(page));
 	mutex_lock(&sbi->meta_lock);
 	rec = squfs_itab_get(sbi, inode->i_ino);
 	if (!rec || !S_ISREG(le32_to_cpu(rec->mode))) {
@@ -3040,6 +3046,8 @@ static int squfs_write_begin(struct file *file, struct address_space *mapping,
 		put_page(page);
 		return ret;
 	}
+	pr_info("squfs_rw: DBG write_begin done ino=%lu page=%lx uptodate=%d\n",
+		inode->i_ino, (unsigned long)page, PageUptodate(page));
 	*pagep = page;
 	return 0;
 }
@@ -3052,6 +3060,11 @@ static int squfs_write_end(struct file *file, struct address_space *mapping,
 		flush_dcache_page(page);
 		set_page_dirty(page);
 	}
+	pr_info("squfs_rw: DBG we page=%lx mapping=%lx host=%li idx=%lu nrpages=%lu uptodate=%d dirty=%d copied=%u\n",
+		(unsigned long)page, (unsigned long)page->mapping,
+		page->mapping ? (long)page->mapping->host->i_ino : -1L,
+		page->index, page->mapping ? page->mapping->nrpages : 0,
+		PageUptodate(page), PageDirty(page), copied);
 	unlock_page(page);
 	put_page(page);
 	return copied;
@@ -3083,6 +3096,7 @@ static int squfs_writepage(struct page *page, struct writeback_control *wbc)
 	if (!extent)
 		return -ENOMEM;
 
+	pr_info("squfs_rw: DBG writepage ino=%lu idx=%lu\n", inode->i_ino, page->index);
 	mutex_lock(&sbi->meta_lock);
 	{
 		struct squfs_inode *rec = squfs_itab_get(sbi, inode->i_ino);
@@ -3224,7 +3238,6 @@ static void squfs_put_super(struct super_block *sb)
 static const struct super_operations squfs_super_operations = {
 	.alloc_inode = squfs_alloc_inode,
 	.destroy_inode = squfs_destroy_inode,
-	.drop_inode = generic_delete_inode,
 	.evict_inode = squfs_evict_inode,
 	.statfs = squfs_statfs,
 	.put_super = squfs_put_super,
