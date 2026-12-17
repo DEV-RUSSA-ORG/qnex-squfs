@@ -488,11 +488,20 @@ void CasStore::set_sweep_fault_hook(SweepFaultHook h) {
 // Format (all integers little-endian):
 //   magic[8] = "SQCASIDX", u32 version = 1, u64 entry_count,
 //   then per entry: digest[32], u8 kind, u8 reserved[3], u32 refcount,
-//   u32 data_len, u32 payload_crc32c, u32 payload_len, payload bytes.
-// Snapshot pins are runtime-only and are not serialized. integ:secded — when
-// the SECDED wave (Hamming(39,32)) lands, a secded byte over the u32 header
-// words of each entry plugs in here via squfs_crypto's secded32_encode/check;
-// the payload crc32c stays as the wide-error net.
+//   u32 data_len, u32 payload_crc32c, u32 payload_len,
+//   u8 secded_words[13], u8 secded_fold, payload bytes.
+// integ:secded (Hamming(39,32), ADR wave secded): the 52-byte fixed entry header
+// is the protected body (13 little-endian u32 words); secded_words holds one code
+// byte per word, secded_fold is their XOR (fast reject, mirrors squfs01.h). On
+// load a single-bit error anywhere in the protected words is corrected in place;
+// a double-bit (or worse) error makes the whole load fail — never mis-fixed.
+// Snapshot pins are runtime-only and are not serialized. The payload crc32c
+// stays as the wide-error net over payload bytes.
+namespace {
+constexpr size_t kCasIdxEntryHdrBytes = 52;                    // digest32 + kind/reserved4 + 4 x u32
+constexpr size_t kCasIdxEntryWords = kCasIdxEntryHdrBytes / 4; // 13
+} // namespace
+
 int CasStore::save_index(const std::string& path, std::string& err) const {
     std::lock_guard<std::mutex> lk(mu_);
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
@@ -510,13 +519,20 @@ int CasStore::save_index(const std::string& path, std::string& err) const {
         const uint32_t crc = crc32c(e.payload.data(), e.payload.size());
         const uint32_t plen = static_cast<uint32_t>(e.payload.size());
         const uint8_t reserved[3] = {0, 0, 0};
-        f.write(reinterpret_cast<const char*>(e.addr.digest), 32);
-        f.write(reinterpret_cast<const char*>(&e.addr.kind), 1);
-        f.write(reinterpret_cast<const char*>(reserved), 3);
-        f.write(reinterpret_cast<const char*>(&rc), 4);
-        f.write(reinterpret_cast<const char*>(&dlen), 4);
-        f.write(reinterpret_cast<const char*>(&crc), 4);
-        f.write(reinterpret_cast<const char*>(&plen), 4);
+        uint8_t hdr[kCasIdxEntryHdrBytes];
+        std::memcpy(hdr, e.addr.digest, 32);
+        hdr[32] = e.addr.kind;
+        hdr[33] = reserved[0]; hdr[34] = reserved[1]; hdr[35] = reserved[2];
+        std::memcpy(hdr + 36, &rc, 4);
+        std::memcpy(hdr + 40, &dlen, 4);
+        std::memcpy(hdr + 44, &crc, 4);
+        std::memcpy(hdr + 48, &plen, 4);
+        uint8_t codes[kCasIdxEntryWords];
+        secded_block_encode(hdr, sizeof(hdr), codes, kCasIdxEntryWords);
+        const uint8_t fold = secded_block_fold(codes, kCasIdxEntryWords);
+        f.write(reinterpret_cast<const char*>(hdr), sizeof(hdr));
+        f.write(reinterpret_cast<const char*>(codes), kCasIdxEntryWords);
+        f.write(reinterpret_cast<const char*>(&fold), 1);
         if (plen)
             f.write(reinterpret_cast<const char*>(e.payload.data()), static_cast<std::streamsize>(e.payload.size()));
     }
@@ -542,16 +558,39 @@ int CasStore::load_index(const std::string& path, std::string& err) {
     stats_ = CasStats{};
     gc_phase_ = GcPhase::Idle;
     for (uint64_t i = 0; i < count; ++i) {
+        uint8_t hdr[kCasIdxEntryHdrBytes];
+        uint8_t codes[kCasIdxEntryWords];
+        uint8_t fold = 0;
+        f.read(reinterpret_cast<char*>(hdr), sizeof(hdr));
+        f.read(reinterpret_cast<char*>(codes), kCasIdxEntryWords);
+        f.read(reinterpret_cast<char*>(&fold), 1);
+        if (!f) { err = "truncated index"; return 1; }
+        // integ:secded: verify the protected entry header; correct a single-bit
+        // error in place, refuse the index on double-bit/uncorrectable errors.
+        {
+            uint8_t calc[kCasIdxEntryWords];
+            secded_block_encode(hdr, sizeof(hdr), calc, kCasIdxEntryWords);
+            if (std::memcmp(calc, codes, kCasIdxEntryWords) != 0 ||
+                secded_block_fold(codes, kCasIdxEntryWords) != fold) {
+                const SecdedStatus st = secded_block_decode(hdr, sizeof(hdr), codes, kCasIdxEntryWords);
+                if (st == SecdedStatus::DoubleError || st == SecdedStatus::Uncorrectable) {
+                    err = "index entry " + std::to_string(i) + ": uncorrectable SECDED error (>=2 bits)";
+                    return 1;
+                }
+                // Single-bit corrected (data and/or a stale code byte): re-derive
+                // the codes and fold so downstream checks see a consistent entry.
+                secded_block_encode(hdr, sizeof(hdr), codes, kCasIdxEntryWords);
+                fold = secded_block_fold(codes, kCasIdxEntryWords);
+            }
+        }
         CasAddr addr{};
         uint32_t rc = 0, dlen = 0, crc = 0, plen = 0;
-        uint8_t reserved[3];
-        f.read(reinterpret_cast<char*>(addr.digest), 32);
-        f.read(reinterpret_cast<char*>(&addr.kind), 1);
-        f.read(reinterpret_cast<char*>(reserved), 3);
-        f.read(reinterpret_cast<char*>(&rc), 4);
-        f.read(reinterpret_cast<char*>(&dlen), 4);
-        f.read(reinterpret_cast<char*>(&crc), 4);
-        f.read(reinterpret_cast<char*>(&plen), 4);
+        std::memcpy(addr.digest, hdr, 32);
+        addr.kind = hdr[32];
+        std::memcpy(&rc, hdr + 36, 4);
+        std::memcpy(&dlen, hdr + 40, 4);
+        std::memcpy(&crc, hdr + 44, 4);
+        std::memcpy(&plen, hdr + 48, 4);
         std::vector<uint8_t> payload(plen);
         if (plen) f.read(reinterpret_cast<char*>(payload.data()), plen);
         if (!f) { err = "truncated index"; return 1; }
