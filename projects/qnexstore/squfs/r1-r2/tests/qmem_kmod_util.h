@@ -121,6 +121,12 @@ inline int corrupt(int fd, uint64_t ctx, uint32_t plane, uint32_t lane) {
     return xioctl(fd, QMEM_IOC_CORRUPT, &k);
 }
 
+// Test fixture: damage the twin half of one plane (plane 0..8), driving
+// a lane below the 5-of-9 twin quorum (paired with corrupt/corrupt_both).
+inline int corrupt_twin(int fd, uint64_t ctx, uint32_t plane, uint32_t lane) {
+    return corrupt(fd, ctx, plane + QMEM_BANK_PLANES, lane);
+}
+
 inline int corrupt_both(int fd, uint64_t ctx, uint32_t lane) {
     qmem_ioc_corrupt k{};
     k.abi_version = QNEX_QMEM_ABI_VERSION;

@@ -260,11 +260,15 @@ int main() {
         CHECK(qmemk::page_write(fd, wctx, h, 0, page, sizeof(page)) == 0);
         CHECK(qmemk::wipe(fd, wctx, h) == -EPERM);  /* live object: no wipe */
 
-        // kill 5 planes: heal cannot reconstruct -> QUARANTINED
-        for (int plane = 0; plane < 5; ++plane)
+        // Kill every quorum path: all h1 dead (corrupt_both + h1 on all 9
+        // planes) and twins split 4/4/1 (corrupt_both flips 0-3, the twin
+        // fixture splits plane 8 off the 4-8 group).
+        for (int plane = 0; plane < 9; ++plane)
             CHECK(qmemk::corrupt(fd, wctx, (uint32_t)plane, QMEM_H_ID(h)) == 0);
-        CHECK(qmemk::obj_heal(fd, wctx, h) == -EIO);
-        CHECK(qmemk::wipe(fd, wctx, h) == 0);       /* quarantine exit */
+        CHECK(qmemk::corrupt_both(fd, wctx, QMEM_H_ID(h)) == 0);
+        CHECK(qmemk::corrupt_twin(fd, wctx, 8, QMEM_H_ID(h)) == 0);
+        CHECK(qmemk::obj_heal(fd, wctx, h) == -EIO);  /* quorum lost */
+        CHECK(qmemk::wipe(fd, wctx, h) == 0);         /* quarantine exit */
         qmem_ioc_stats st{};
         CHECK(qmemk::stats(fd, wctx, st) == 0);
         CHECK(st.wiped == 1);

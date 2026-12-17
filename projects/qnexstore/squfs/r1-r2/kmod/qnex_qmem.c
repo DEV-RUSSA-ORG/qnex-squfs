@@ -337,15 +337,21 @@ static void qmem_ctx_destroy_slots(struct qmem_ctx *ctx)
 
         if (c->state == QMEM_ST_IDLE)
             continue;
-        if (c->state == QMEM_ST_TEARDOWN ||
-            qmem_transition(c, QMEM_ST_TEARDOWN) == 0) {
-            if (c->owner < QMEM_MAX_DOMAINS)
-                atomic_dec(&ctx->domain_used[c->owner]);
-            c->generation++;  /* revoke outstanding handles */
-            qmem_scrub_lane(ctx, i);
-            qmem_transition(c, QMEM_ST_IDLE);
-            ctx->reaped++;
+        if (c->state != QMEM_ST_TEARDOWN &&
+            qmem_transition(c, QMEM_ST_TEARDOWN) != 0) {
+            /* Reaper of last resort: whole-context teardown forces even
+             * QUARANTINED objects out (scrub below is the zeroization);
+             * the НХ-114 wipe ordering governs object lifetime, not
+             * context destruction. */
+            if (c->state != QMEM_ST_QUARANTINED)
+                continue;
         }
+        if (c->owner < QMEM_MAX_DOMAINS)
+            atomic_dec(&ctx->domain_used[c->owner]);
+        c->generation++;  /* revoke outstanding handles */
+        qmem_scrub_lane(ctx, i);
+        qmem_transition(c, QMEM_ST_IDLE);  /* TEARDOWN/QUARANTINED -> IDLE */
+        ctx->reaped++;
     }
     mutex_unlock(&ctx->lock);
 }
@@ -373,6 +379,10 @@ static struct qmem_ctx *qmem_ctx_create(u32 domain)
         ctx->slots[i].ctl.state = QMEM_ST_IDLE;
         ctx->slots[i].ctl.slot_idx = i;
     }
+    /* Fresh-bank semantics match the etalon constructor: zero payload with
+     * alive pairs verifies clean (pair(0) == 0). */
+    for (i = 0; i < QMEM_BANK_LANES * QMEM_BANK_PLANES; ++i)
+        ctx->bank[i].alive = 1;
     for (i = 0; i < QMEM_MAX_DOMAINS; ++i)
         atomic_set(&ctx->domain_used[i], 0);
     mutex_lock(&qmem_ctxs_lock);
@@ -744,12 +754,22 @@ static long qmem_ioc_corrupt(struct qmem_ctx *ctx, u32 plane, u32 lane)
 {
     struct qmem_duplet *d;
 
-    if (plane >= QMEM_BANK_PLANES || lane >= QMEM_BANK_LANES)
+    if (lane >= QMEM_BANK_LANES)
         return -EINVAL;
-    d = qmem_at(ctx, plane, lane);
-    d->h1[0] ^= 0xFF;
-    d->alive = 0;
-    return 0;
+    if (plane < QMEM_BANK_PLANES) {
+        d = qmem_at(ctx, plane, lane);
+        d->h1[0] ^= 0xFF;
+        d->alive = 0;
+        return 0;
+    }
+    if (plane < 2 * QMEM_BANK_PLANES) {
+        /* Test fixture: damage the twin half of plane (plane - 9) so a
+         * lane can be driven below the 5-of-9 twin quorum entirely. */
+        d = qmem_at(ctx, plane - QMEM_BANK_PLANES, lane);
+        d->twin[0] ^= 0xF0;
+        return 0;
+    }
+    return -EINVAL;
 }
 
 static long qmem_ioc_corrupt_both(struct qmem_ctx *ctx, u32 lane)

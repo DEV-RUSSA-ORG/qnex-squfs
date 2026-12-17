@@ -178,7 +178,7 @@ struct qmem_ioc_corrupt {
     qmem_u32 abi_version;
     qmem_u32 struct_size;
     qmem_u64 ctx_id;
-    qmem_u32 plane;   /* ignored for CORRUPT_BOTH */
+    qmem_u32 plane;   /* 0..8: h1 corrupt; 9..17: twin corrupt of plane-9 */
     qmem_u32 lane;
 };
 

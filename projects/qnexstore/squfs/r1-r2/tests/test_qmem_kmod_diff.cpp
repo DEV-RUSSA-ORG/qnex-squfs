@@ -6,10 +6,12 @@
 // quorum reads, verify counts, healed counts, post-heal fetch, teleport
 // epoch deltas, and the refusal when fewer than 5 valid planes remain.
 #include "squfs_qmem.h"
+#include "squfs_crypto.h"
 #include "qmem_kmod_util.h"
 #include <cerrno>
 #include <cstring>
 #include <iostream>
+#include <string>
 #include <vector>
 
 using namespace squfs;
@@ -19,17 +21,55 @@ namespace {
 
 constexpr int LANES_UNDER_TEST = 512;  // one full bank (qmem.h LANES)
 
+// Build a QMEMSNP1 image by hand (same layout as tests/test_qmem_gf2.cpp)
+// so the etalon can be given arbitrary per-plane twin states the public
+// fault-injection API cannot express (split twins below the 5-of-9 quorum).
+static void craft_snapshot(const std::string& path,
+                           const std::vector<Duplet>& recs, uint64_t epoch, uint64_t owner) {
+    CHECK(recs.size() == (size_t)PLANES * LANES);
+    const size_t hdr = 64, rec_sz = sizeof(Duplet), footer = 32;
+    std::vector<uint8_t> img(hdr + recs.size() * rec_sz + footer, 0);
+    static const uint8_t magic[8] = {'Q','M','E','M','S','N','P','1'};
+    std::memcpy(img.data(), magic, 8);
+    auto le32 = [&](size_t o, uint32_t v) {
+        img[o] = (uint8_t)v; img[o + 1] = (uint8_t)(v >> 8);
+        img[o + 2] = (uint8_t)(v >> 16); img[o + 3] = (uint8_t)(v >> 24);
+    };
+    auto le64 = [&](size_t o, uint64_t v) { for (int i = 0; i < 8; ++i) img[o + i] = (uint8_t)(v >> (8 * i)); };
+    le32(8, 1); le32(12, LANES); le32(16, PLANES); le32(20, (uint32_t)rec_sz);
+    le32(24, 1); le64(28, epoch); le64(36, owner);
+    uint8_t* w = img.data() + hdr;
+    for (const Duplet& d : recs) {
+        std::memcpy(w, d.h1, DUPLET_BYTES);
+        std::memcpy(w + 64, d.twin, DUPLET_BYTES);
+        le64((size_t)(w - img.data()) + 128, d.owner);
+        w[136] = d.alive;
+        w += rec_sz;
+    }
+    streebog256(img.data(), img.size() - footer, img.data() + img.size() - footer);
+    int sfd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    CHECK(sfd >= 0);
+    CHECK(::write(sfd, img.data(), img.size()) == (ssize_t)img.size());
+    ::close(sfd);
+}
+
 // Map every lane of the bank into the kernel context and into the etalon
 // with identical payloads and metadata tails. Allocations are split across
 // two domains to stay below the 7/8 backpressure edge of the 512 quota
-// (448 per domain; the data path never observes the domain).
+// (448 per domain; the data path never observes the domain). The etalon
+// store() has no cursor: it writes lanes [0, len/64) from the buffer start,
+// so the whole bank image is stored in one call.
 void map_all(int fd, uint64_t ctx, Qmem& q, std::vector<qmem_handle>& handles) {
     uint8_t page[QMEM_PAGE_BYTES];
+    uint8_t image[LANES_UNDER_TEST * QMEM_DUPLET_BYTES];
+    for (int lane = 0; lane < LANES_UNDER_TEST; ++lane) {
+        fill_pattern(page, sizeof(page), 7000u + (uint32_t)lane);
+        std::memcpy(image + lane * QMEM_DUPLET_BYTES, page, QMEM_DUPLET_BYTES);
+    }
+    CHECK(q.store(image, sizeof(image), 1) == LANES_UNDER_TEST);
     for (int lane = 0; lane < LANES_UNDER_TEST; ++lane) {
         uint32_t domain = lane < 448 ? 1 : 2;
         fill_pattern(page, sizeof(page), 7000u + (uint32_t)lane);
-        int slots = q.store(page, QMEM_DUPLET_BYTES, 1);
-        CHECK(slots == lane + 1);
         qmem_handle h{};
         CHECK(qmemk::alloc(fd, ctx, domain, 0, h) == 0);
         CHECK(qmemk::page_write(fd, ctx, h, 0, page, sizeof(page)) == 0);
@@ -55,6 +95,7 @@ void compare_all(int fd, uint64_t ctx, const Qmem& q,
 } // namespace
 
 int main() {
+    crypto_init();
     int fd = qmemk::open_dev();
     qmemk::negotiate(fd);
     std::cout << "ok: /dev/qnex_qmem NEGOTIATE -> QNEX_FEAT_QMEM_MAP, path=KERNEL\n";
@@ -127,10 +168,15 @@ int main() {
         uint64_t cctx = qmemk::ctx_create(fd, 1);
         std::vector<qmem_handle> hs;
         uint8_t page[QMEM_PAGE_BYTES];
+        uint8_t image[LANES_UNDER_TEST * QMEM_DUPLET_BYTES];
+        for (int lane = 0; lane < LANES_UNDER_TEST; ++lane) {
+            fill_pattern(page, sizeof(page), 31337u + (uint32_t)lane);
+            std::memcpy(image + lane * QMEM_DUPLET_BYTES, page, QMEM_DUPLET_BYTES);
+        }
+        CHECK(qc.store(image, sizeof(image), 1) == LANES_UNDER_TEST);
         for (int lane = 0; lane < LANES_UNDER_TEST; ++lane) {
             uint32_t domain = lane < 448 ? 1 : 2;
             fill_pattern(page, sizeof(page), 31337u + (uint32_t)lane);
-            CHECK(qc.store(page, QMEM_DUPLET_BYTES, 1) == lane + 1);
             qmem_handle h{};
             CHECK(qmemk::alloc(fd, cctx, domain, 0, h) == 0);
             CHECK(qmemk::page_write(fd, cctx, h, 0, page, sizeof(page)) == 0);
@@ -169,7 +215,7 @@ int main() {
         CHECK(qmemk::ctx_destroy(fd, cctx) == 0);
     }
 
-    // ---- Scenario 4: quorum loss — 5 corrupt planes refuse on both sides ----
+    // ---- Scenario 4: quorum boundary — refusal below 5 valid planes ----
     {
         uint64_t qctx = qmemk::ctx_create(fd, 1);
         Qmem qq(1);
@@ -179,27 +225,59 @@ int main() {
         CHECK(qq.store(page, QMEM_DUPLET_BYTES, 1) == 1);
         CHECK(qmemk::alloc(fd, qctx, 1, 0, h) == 0);
         CHECK(qmemk::page_write(fd, qctx, h, 0, page, sizeof(page)) == 0);
-        for (int plane = 0; plane < 5; ++plane) {
+
+        // 4 lost planes: both sides still reconstruct byte-exact
+        for (int plane = 0; plane < 4; ++plane) {
             CHECK(qq.corrupt(plane, 0) == 0);
             CHECK(qmemk::corrupt(fd, qctx, (uint32_t)plane, 0) == 0);
         }
-        CHECK(qq.read_lane(0, exp) == -1);  /* etalon refuses */
-        uint8_t got[QMEM_PAGE_BYTES];
-        int krc = qmemk::page_read(fd, qctx, h, 0, got, sizeof(got));
-        CHECK(krc == -EIO);  /* kernel quorum read refuses */
-        // 4 planes lost is still readable and byte-exact
-        CHECK(qq.heal() == 1);
-        uint32_t kh = 0;
-        CHECK(qmemk::heal(fd, qctx, kh) == 0 && kh == 1);
-        CHECK(qq.corrupt(0, 0) == 0);
-        CHECK(qmemk::corrupt(fd, qctx, 0, 0) == 0);
         CHECK(qq.read_lane(0, exp) == 0);
+        uint8_t got[QMEM_PAGE_BYTES];
         CHECK(qmemk::page_read(fd, qctx, h, 0, got, sizeof(got)) == 0);
         CHECK(std::memcmp(exp, got, QMEM_DUPLET_BYTES) == 0);
-        std::cout << "ok: quorum boundary — 5 lost planes refuse both sides "
-                     "(etalon -1, kernel -EIO), 4 lost planes still byte-exact\n";
-        CHECK(qmemk::free_obj(fd, qctx, h) == 0);
-        CHECK(qmemk::ctx_destroy(fd, qctx) == 0);
+        std::cout << "ok: quorum boundary — 4 lost planes, byte-exact both sides\n";
+
+        // <5 valid: kill every intact pair and split the twins into groups
+        // of 4/4/1 so no 5-of-9 path survives. Kernel: twin-corrupt plane 8
+        // on top of corrupt_both + h1 damage on all 9 planes. Etalon: the
+        // same end state via a crafted QMEMSNP1 snapshot (its public API
+        // cannot split twins per-plane either).
+        CHECK(qmemk::corrupt_both(fd, qctx, 0) == 0);
+        for (int plane = 0; plane < 9; ++plane)
+            CHECK(qmemk::corrupt(fd, qctx, (uint32_t)plane, 0) == 0);
+        CHECK(qmemk::corrupt_twin(fd, qctx, 8, 0) == 0);
+        int krc = qmemk::page_read(fd, qctx, h, 0, got, sizeof(got));
+        CHECK(krc == -EIO);  /* kernel quorum read refuses */
+        CHECK(qmemk::obj_heal(fd, qctx, h) == -EIO);  /* heal path refuses too */
+
+        {
+            Qmem qc(1);
+            uint8_t data[DUPLET_BYTES], good_twin[DUPLET_BYTES];
+            fill_pattern(data, sizeof(data), 555);
+            qc.pair(data, good_twin);
+            std::vector<Duplet> recs((size_t)PLANES * LANES);
+            for (auto& d : recs) { d.owner = 1; d.alive = 1; }
+            for (int p = 0; p < PLANES; ++p) {
+                Duplet& d = recs[p * LANES];
+                d.h1[0] ^= 0xFF;  /* corrupt() equivalent */
+                d.h1[1] ^= 0x55;  /* corrupt_both() equivalent */
+                d.alive = 0;
+                std::memcpy(d.twin, good_twin, DUPLET_BYTES);
+                if (p < 4) d.twin[2] ^= 0xAA;   /* corrupt_both twin half */
+                if (p == 8) d.twin[0] ^= 0xF0;  /* corrupt_twin fixture */
+            }
+            std::string dir = make_temp_dir("qmemref");
+            std::string path = dir + "/refusal.snp";
+            craft_snapshot(path, recs, 1, 1);
+            Qmem qr(1);
+            CHECK(qr.snapshot_load(path) == 0);
+            CHECK(qr.read_lane(0, exp) == -1);  /* etalon refuses as well */
+            CHECK(qr.heal() == 0);              /* nothing reconstructable */
+            remove_tree(dir);
+        }
+        std::cout << "ok: quorum boundary — <5 valid planes refuse on both sides "
+                     "(etalon read_lane=-1/heal=0, kernel PAGE_READ=-EIO/OBJ_HEAL=-EIO)\n";
+        CHECK(qmemk::ctx_destroy(fd, qctx) == 0);  /* reaps the quarantined lane */
     }
 
     // ---- Scenario 5: teleport handoff — epoch deltas and data intact ----
