@@ -4,6 +4,7 @@
 #include "squfs_wal.h"
 #include "squfs_verify.h"
 #include "squfs_probe.h"
+#include "squfs_torus.h"
 #include "qnex_abi.h"
 #include <cerrno>
 #include <cstdio>
@@ -30,7 +31,8 @@ static void usage(std::ostream& os) {
        << "  squfs sync <image|blkdev> [--via-qnex]\n"
        << "  squfs verify <image|blkdev> [--json] [--via-qnex]\n"
        << "  squfs probe [--image <image>] [--system] [--sysfs-root <dir>] [--mountinfo <file>]\n"
-       << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n";
+       << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n"
+       << "  squfs tele-selftest   (torus + reference teleportation, canon E.2.2 v1)\n";
 }
 
 static bool parse_u64(const std::string& s, uint64_t& out) {
@@ -295,6 +297,78 @@ static int cmd_abi_check(int argc, char** argv) {
     return rc == 0 ? 0 : 1;
 }
 
+static int cmd_tele_selftest(int argc, char** argv) {
+    (void)argc; (void)argv;
+    /* Golden SP^n for the probe scenario below, from tests/diff/qtafs-golden.json
+     * (torus.spn_acc_n1_base_coord_1_2_3). Cross-checked by test_torus_tele. */
+    const uint64_t golden_spn_n1 = 0xc6c54e33c4d5bf4aULL;
+    const uint64_t salt = 0x514e4558ULL;
+    const double state[SQUFS_TORUS_MAX_DIM] = {0.3, -0.4, 0.5, 0.2, -0.1, 0.6, 0.0, 0.25};
+
+    /* 1. torus init, dims 16^3 (qtafs QNEX_IOC_TORUS_SET) */
+    Torus t;
+    uint32_t dims[SQUFS_TORUS_MAX_DIM] = {16, 16, 16, 0, 0, 0, 0, 0};
+    if (torus_configure(t, 3, dims) != 0) {
+        std::cerr << "TELE-RESULT status=FAIL stage=torus-set\n";
+        return 1;
+    }
+    std::cout << "TELE-INIT ndim=3 dims=16,16,16 modulus=" << t.modulus << "\n";
+
+    /* 2. push the canonical probe page at (17,3,1), wrap-around applies */
+    uint32_t push_coord[SQUFS_TORUS_MAX_DIM] = {17, 3, 1, 0, 0, 0, 0, 0};
+    uint8_t page[SQUFS_TELE_PAGE_SIZE];
+    tele_gen_probe_page(page, sizeof(page));
+    std::cout << "TELE-PUSH coord=17,3,1 offset=" << torus_offset(t, push_coord)
+              << " page_len=" << sizeof(page) << "\n";
+
+    /* 3. teleport by reference: n=1 at coord (1,2,3), M = identity (Q16.16) */
+    uint32_t tele_coord[SQUFS_TORUS_MAX_DIM] = {1, 2, 3, 0, 0, 0, 0, 0};
+    int32_t matrix[SQUFS_TORUS_MAX_DIM] = {65536, 0, 0, 0, 0, 0, 0, 0};
+    TeleRef ref;
+    uint64_t norm_err_ppm = 0, epoch = 0;
+    int rc = tele_ref_build(ref, &norm_err_ppm, &epoch, t, page, sizeof(page), 1,
+                            tele_coord, matrix, salt, state);
+    if (rc != 0) {
+        std::cerr << "TELE-RESULT status=FAIL stage=teleport rc=" << rc << "\n";
+        return 1;
+    }
+    const bool spn_match = ref.spn_acc == golden_spn_n1;
+    std::cout << "TELE-SPN spn_acc=0x" << std::hex << ref.spn_acc << std::dec
+              << " golden=0x" << std::hex << golden_spn_n1 << std::dec
+              << " spn_match=" << (spn_match ? "golden" : "MISMATCH") << "\n";
+    std::cout << "TELE-HANDOFF owner -> D" << SQUFS_TELE_DOMAIN_D2_TELE
+              << "_TELE epoch=0->" << epoch << "\n";
+
+    /* 4. canonical information quantum on the wire + reconstruct + byte-verify */
+    uint8_t buf[SQUFS_TELEREF_SIZE];
+    if (teleref_serialize(buf, sizeof(buf), ref) != SQUFS_TELEREF_SIZE) {
+        std::cerr << "TELE-RESULT status=FAIL stage=serialize\n";
+        return 1;
+    }
+    TeleRef ref2;
+    if (teleref_deserialize(ref2, buf, sizeof(buf)) != 0) {
+        std::cerr << "TELE-RESULT status=FAIL stage=deserialize\n";
+        return 1;
+    }
+    uint8_t out[SQUFS_TELE_PAGE_SIZE];
+    uint64_t err2 = 0;
+    rc = tele_ref_reconstruct(out, page, sizeof(page), 1, state, ref2, &err2, &epoch);
+    const bool intact = rc == 0 && std::memcmp(out, page, sizeof(page)) == 0;
+    if (!intact) {
+        std::cerr << "TELE-RESULT status=FAIL stage=reconstruct rc=" << rc << "\n";
+        return 1;
+    }
+    std::cout << "TELE-OK DATA-INTACT bytes=" << sizeof(page)
+              << " epoch=" << epoch << "\n";
+
+    const bool ok = spn_match && norm_err_ppm <= 2 && err2 <= 2;
+    std::cout << "TELE-RESULT status=" << (ok ? "PASS" : "FAIL")
+              << " torus_mod=" << t.modulus << " n=1 page_len=" << sizeof(page)
+              << " spn_acc=" << ref.spn_acc << " norm_err_ppm=" << norm_err_ppm
+              << " reconstruct_norm_err_ppm=" << err2 << "\n";
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     std::string prog = argc > 0 ? argv[0] : "squfs";
     std::string cmd;
@@ -316,6 +390,7 @@ int main(int argc, char** argv) {
     if (cmd == "verify") return cmd_verify(argc, argv);
     if (cmd == "probe") return cmd_probe(argc, argv);
     if (cmd == "abi-check") return cmd_abi_check(argc, argv);
+    if (cmd == "tele-selftest") return cmd_tele_selftest(argc, argv);
     if (cmd == "help" || cmd == "--help" || cmd == "-h") { usage(std::cout); return 0; }
     std::cerr << "unknown subcommand: " << cmd << "\n";
     usage(std::cerr);
