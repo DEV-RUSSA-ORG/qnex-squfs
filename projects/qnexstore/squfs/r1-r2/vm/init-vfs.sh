@@ -184,7 +184,7 @@ if [ "$(head -c 14 /tmp/marker.bin)" = "$MARKER" ]; then
     losetup -d /dev/loop1
     echo "ok: corrupted directory quantum rejected at mount (-EIO)"
 
-    echo "=== KERNEL DMESG SCAN (BUG/Oops/WARNING) ==="
+    echo "=== KERNEL DMESG AUDIT ==="
     if dmesg | grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|Kernel panic"; then
         fail "dmesg audit found kernel errors"
     else
