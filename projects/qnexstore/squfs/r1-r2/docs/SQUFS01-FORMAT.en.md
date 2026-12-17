@@ -36,10 +36,11 @@ For `meta_rev = 0` (legacy volumes of increments 01–03, kvolinit) there is no 
 | 80 | `label[32]` | char[32] | Volume label (NUL-terminated) |
 | 112 | `seq` | u32 | Initial `1` |
 | 116 | `meta` | `MetaLayoutV1` (32 B) | Metadata revision (ADR-109); zeros for rev0 |
-| 148 | `secded` | u8 | Parity guard over `[0..20) + [24..148)` (with `secded=0`) |
+| 148 | `secded` | u8 | XOR fold of `secded_words` over `[0..20) + [24..148)` (with `secded=0`); fast reject |
 | 149 | `reserved1[11]` | u8[11] | `0` |
 | 160 | `streebog256[32]` | u8[32] | Streebog-256 over `[0..160)` (with `streebog256=0`), RFC 6986 order |
-| 192 | `reserved2[1856]` | u8[1856] | `0` |
+| 192 | `secded_words[36]` | u8[36] | Hamming(39,32) code byte per 32-bit word of the body (little-endian); single-bit errors corrected, double-bit detected (never mis-fixed) |
+| 228 | `reserved2[1820]` | u8[1820] | `0` |
 
 `MetaLayoutV1`: `meta_rev` (u32; 0 = legacy, 1 = rev1), `inode_count` (u32), `bitmap_quanta` (u32, K),
 `inode_quanta` (u32, T), `flags` (u32, 0), `reserved[3]`.
@@ -56,11 +57,12 @@ For `meta_rev = 0` (legacy volumes of increments 01–03, kvolinit) there is no 
 | 36 | `header_crc32c` | u32 | `crc32c([0..36)) ^ crc32c([40..400))` |
 | 40 | `quanta[8]` | 8 × 40 B | `crc32c` (4 B) + `streebog[32]` + `offset_in_extent` (4 B) |
 | 360 | `extent_streebog[32]` | u8[32] | Streebog-256 over the 64 KiB payload (invalid quanta = zeros) |
-| 392 | `secded` | u8 | Parity guard over `[0..36) + [40..400)` |
-| 393 | `reserved_pad0` | u8 | `0` |
-| 394 | `type` | u32 | `0=DATA` (data extent), `1=META` (metadata, increment 04) |
+| 392 | `secded` | u8 | XOR fold of `secded_words` over `[0..36) + [40..392)` (with `secded=0`); fast reject |
+| 393 | `reserved_pad0` | u8 | `0` (covered by `header_crc32c`) |
+| 394 | `type` | u32 | `0=DATA` (data extent), `1=META` (metadata, increment 04); covered by `header_crc32c` |
 | 398 | `reserved_pad1[2]` | u8[2] | `0` |
-| 400 | `reserved[7792]` | u8[7792] | `0` |
+| 400 | `secded_words[97]` | u8[97] | Hamming(39,32) code byte per 32-bit word of the body (little-endian) |
+| 497 | `reserved[7695]` | u8[7695] | `0` |
 
 For `type=DATA`, `quanta[i].offset_in_extent = i·8192`. For `type=META` payload quantum *i* holds a
 metadata quantum image and `quanta[i].offset_in_extent` = the **absolute target quantum index**

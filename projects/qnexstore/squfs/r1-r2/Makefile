@@ -10,7 +10,7 @@ LIB_OBJS := $(BUILD)/squfs_crypto.o $(BUILD)/squfs_image.o $(BUILD)/squfs_wal.o 
             $(BUILD)/squfs_dir.o $(BUILD)/squfs_fs.o $(BUILD)/squfs_qmem.o \
             $(BUILD)/squfs_net.o $(BUILD)/squfs_scsi.o $(BUILD)/squfs_target_iscsi.o
 BINS     := $(BUILD)/squfs $(BUILD)/squfs-probe $(BUILD)/squfs-verify $(BUILD)/squfs-target
-TESTS    := $(BUILD)/test_streebog $(BUILD)/test_geometry $(BUILD)/test_superblock \
+TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $(BUILD)/test_superblock \
             $(BUILD)/test_wal_crash $(BUILD)/test_corruption $(BUILD)/test_probe \
             $(BUILD)/test_abi_negotiation $(BUILD)/test_qnex_kernel $(BUILD)/test_wal_vm \
             $(BUILD)/test_bitmap $(BUILD)/test_inode $(BUILD)/test_dir \

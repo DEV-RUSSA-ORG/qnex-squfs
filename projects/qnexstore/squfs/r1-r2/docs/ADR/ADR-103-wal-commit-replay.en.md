@@ -8,8 +8,8 @@
 
 ## 2. Decision
 1. **Transaction slot** = 9 quanta (72 KiB): quantum 0 is `WalTxnHeaderV1` (8192 B), quanta 1..8 hold 8 payload quanta of 8 KiB (64 KiB).
-2. **`WalTxnHeaderV1`:** magic `SQUFSW1\0`, `version=1`, `state` (`1=PREPARED`, `2=COMMITTED`, `3=APPLIED`), monotonic `seq`, `extent_offset`, `valid_mask` (8-bit quantum mask), `quanta[8]` (CRC32C + Streebog-256 + offset), `extent_streebog` (Streebog-256 over 64 KiB with zeros on invalid quanta), `header_crc32c`, `secded`.
-3. **State binding:** `header_crc32c` and `secded` cover the entire header **including `state`**. State transitions rewrite the full header quantum with recomputed CRC32C and SECDED — an accidental `PREPARED→COMMITTED` bit flip cannot go undetected.
+2. **`WalTxnHeaderV1`:** magic `SQUFSW1\0`, `version=1`, `state` (`1=PREPARED`, `2=COMMITTED`, `3=APPLIED`), monotonic `seq`, `extent_offset`, `valid_mask` (8-bit quantum mask), `quanta[8]` (CRC32C + Streebog-256 + offset), `extent_streebog` (Streebog-256 over 64 KiB with zeros on invalid quanta), `header_crc32c`, `secded` (XOR fold of `secded_words[97]`, Hamming(39,32) over the words of `[0..36) + [40..392)`).
+3. **State binding:** `header_crc32c` and SECDED cover the entire header **including `state`**. State transitions rewrite the full header quantum with recomputed CRC32C and SECDED — an accidental `PREPARED→COMMITTED` bit flip cannot go undetected. The SECDED profile corrects a single-bit error in the header body and detects double-bit errors (never mis-fixed).
 4. **Write order:**
    - zero old slot header → write 8 payload quanta → write `PREPARED` header → `fdatasync`;
    - rewrite `COMMITTED` header → `fdatasync` → **ACK to caller**;

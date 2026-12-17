@@ -9,6 +9,18 @@
 
 using namespace squfs;
 
+// XORs mask into the byte at offset (true bit flip), unlike pwrite_raw which
+// overwrites. Bit-granular corruption is what SECDED is graded against.
+static void flip_bits_at(const std::string& path, uint64_t off, uint8_t mask) {
+    int fd = ::open(path.c_str(), O_RDWR);
+    CHECK(fd >= 0);
+    uint8_t b = 0;
+    CHECK(::pread(fd, &b, 1, static_cast<off_t>(off)) == 1);
+    b = static_cast<uint8_t>(b ^ mask);
+    CHECK(::pwrite(fd, &b, 1, static_cast<off_t>(off)) == 1);
+    ::close(fd);
+}
+
 int main() {
     std::string dir = make_temp_dir("corrupt");
     std::string err;
@@ -147,6 +159,96 @@ int main() {
     std::string after = file_streebog512(p5);
     CHECK(before == after);
     std::cout << "ok: read-only verify + probe + open_ro leave image byte-identical (Streebog-512 match)\n";
+
+    // SECDED correction profile (НХ-106): a single-bit error in a protected
+    // metadata body is repaired in memory and self-healed on disk; a double-bit
+    // error is rejected as an integrity failure (-EILSEQ equivalent), never
+    // silently "fixed".
+    const SecdedStats stats_before = secded_stats();
+
+    std::string p6 = dir + "/secded1.img";
+    CHECK(Image::create(p6, 2 * 1024 * 1024, "secded1", err) == 0);
+    flip_bits_at(p6, SQUFS_SB_OFFSET_PRIM + 85, 0x02); // single bit in label[5] (SECDED body word)
+    {
+        Image img;
+        CHECK(img.open_rw(p6, err) == 0);
+        CHECK(img.info().primary_status == SbStatus::Ok);
+        CHECK(!img.info().used_backup);
+        CHECK(std::string(img.info().sb.label) == "secded1");
+    }
+    {
+        uint8_t healed = 0;
+        int fd = ::open(p6.c_str(), O_RDONLY);
+        CHECK(fd >= 0);
+        CHECK(::pread(fd, &healed, 1, static_cast<off_t>(SQUFS_SB_OFFSET_PRIM + 85)) == 1);
+        ::close(fd);
+        CHECK(healed == 'd'); // "secded1"[5] repaired and persisted (self-heal)
+    }
+    {
+        const SecdedStats st = secded_stats();
+        CHECK(st.corrected_single > stats_before.corrected_single);
+    }
+    VerifyReport rep6;
+    CHECK(verify_image_ro(p6, rep6) == 0);
+    CHECK(rep6.ok && rep6.primary_status == SbStatus::Ok);
+    std::cout << "ok: single-bit error in superblock SECDED area recovered with correction (+counter, self-healed)\n";
+
+    std::string p7 = dir + "/secded2.img";
+    CHECK(Image::create(p7, 2 * 1024 * 1024, "secded2", err) == 0);
+    flip_bits_at(p7, SQUFS_SB_OFFSET_PRIM + 85, 0x03); // double bit in one SECDED word
+    flip_bits_at(p7, SQUFS_SB_OFFSET_BAK + 85, 0x03);
+    {
+        Image img;
+        CHECK(img.open_rw(p7, err) != 0); // -EILSEQ-class integrity failure on both copies
+        const SecdedStats st = secded_stats();
+        CHECK(st.double_detected > stats_before.double_detected);
+    }
+    std::cout << "ok: double-bit error in superblock SECDED area rejected (integrity error, no mis-fix)\n";
+
+    const SecdedStats stats_before_wal = secded_stats();
+    for (int scenario = 0; scenario < 2; ++scenario) {
+        std::string p8 = dir + (scenario == 0 ? "/secded_wal1.img" : "/secded_wal2.img");
+        CHECK(Image::create(p8, 2 * 1024 * 1024, "wal", err) == 0);
+        pid = ::fork();
+        CHECK(pid >= 0);
+        if (pid == 0) {
+            Image img;
+            if (img.open_rw(p8, err) != 0) std::_Exit(2);
+            WalEngine wal(img);
+            wal.set_fault_hook([](FaultPoint fp) {
+                if (fp == FaultPoint::AfterCommitFlush) std::_Exit(1);
+                return false;
+            });
+            uint8_t q[SQUFS_QUANTUM_BYTES];
+            fill_pattern(q, sizeof(q), 111);
+            wal.write_quantum(SQUFS_DATA_OFFSET, q);
+            std::_Exit(3);
+        }
+        CHECK(::waitpid(pid, &status, 0) == pid);
+        flip_bits_at(p8, wal_slot_offset(0) + 16, scenario == 0 ? 0x01 : 0x03); // single vs double bit in hdr.seq
+        {
+            Image img;
+            CHECK(img.open_rw(p8, err) == 0);
+            WalEngine wal(img);
+            ReplayStats st{};
+            CHECK(wal.replay(&st) == 0);
+            if (scenario == 0) {
+                CHECK(st.applied_now == 1 && st.invalid_headers == 0);
+                uint8_t q[SQUFS_QUANTUM_BYTES];
+                CHECK(wal.read_quantum(SQUFS_DATA_OFFSET, q) == 0);
+                uint8_t expect[SQUFS_QUANTUM_BYTES];
+                fill_pattern(expect, sizeof(expect), 111);
+                CHECK(std::memcmp(q, expect, sizeof(q)) == 0);
+                const SecdedStats sst = secded_stats();
+                CHECK(sst.corrected_single > stats_before_wal.corrected_single);
+            } else {
+                CHECK(st.applied_now == 0 && st.invalid_headers == 1); // rejected like -EILSEQ
+                const SecdedStats sst = secded_stats();
+                CHECK(sst.double_detected > stats_before_wal.double_detected);
+            }
+        }
+    }
+    std::cout << "ok: WAL header single-bit repaired and applied; double-bit rejected (invalid header)\n";
 
     remove_tree(dir);
     return 0;

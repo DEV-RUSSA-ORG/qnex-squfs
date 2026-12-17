@@ -3,7 +3,7 @@
 ## 1. Scope
 Local MVP of the new `SQUFS01` format per `SQUFS-CANON-v1`:
 1) strict **8 KiB (quantum) / 64 KiB (extent)** geometry;
-2) primary/backup superblocks with CRC32C + SECDED + GOST Streebog-256 (`libgcrypt`, RFC 6986 byte order);
+2) primary/backup superblocks with CRC32C + Hamming(39,32) SECDED (single-bit correction, double-bit detection) + GOST Streebog-256 (`libgcrypt`, RFC 6986 byte order);
 3) WAL coalescing 8 KiB writes into 64 KiB extents, `fdatasync → COMMITTED → ACK`, and idempotent replay;
 4) read-only `squfs verify` (JSON `squfs-verify/1`, never modifies the image);
 5) read-only `squfs-probe` (JSON `squfs-probe/1`, capability matrix, no automatic pool assignment);

@@ -3,6 +3,7 @@
 #include "squfs_crypto.h"
 #include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -205,9 +206,14 @@ int WalEngine::replay(ReplayStats* stats) {
         if (img_.read_at(hdr_off, &hdr, sizeof(hdr)) != 0) return -EIO;
         ++local.slots_scanned;
         if (wal_header_all_zero(hdr)) continue;
-        if (!validate_wal_header(hdr)) {
+        bool corrected = false;
+        if (!validate_wal_header(hdr, &corrected)) {
             ++local.invalid_headers;
             continue;
+        }
+        if (corrected) {
+            std::fprintf(stderr, "squfs: secded: repaired single-bit error in WAL header at offset %llu\n",
+                         static_cast<unsigned long long>(hdr_off));
         }
         if (hdr.seq >= max_seq) {
             max_seq = hdr.seq;

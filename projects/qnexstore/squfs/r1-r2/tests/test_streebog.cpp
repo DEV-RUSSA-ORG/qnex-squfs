@@ -38,14 +38,14 @@ int main() {
     CHECK(crc32c("123456789", 9) == 0xe3069283u);
     std::cout << "ok: CRC32C Castagnoli check vector 0xE3069283\n";
 
-    uint8_t sample[64];
-    fill_pattern(sample, sizeof(sample), 42);
-    uint8_t code = secded32_encode(sample, sizeof(sample));
-    CHECK(secded32_check(sample, sizeof(sample), code));
-    sample[17] ^= 0x01;
-    CHECK(!secded32_check(sample, sizeof(sample), code));
-    sample[17] ^= 0x03;
-    CHECK(!secded32_check(sample, sizeof(sample), code));
-    std::cout << "ok: SECDED/parity guard detects single- and double-bit flips\n";
+    uint32_t word = 0x0f1e2d3cu;
+    uint8_t code = secded_encode(word);
+    uint32_t decoded = word;
+    CHECK(secded_decode(decoded, code) == SecdedStatus::Ok && decoded == word);
+    decoded = word ^ (1u << 13);
+    CHECK(secded_decode(decoded, code) == SecdedStatus::CorrectedSingle && decoded == word);
+    decoded = word ^ (1u << 13) ^ (1u << 27);
+    CHECK(secded_decode(decoded, code) == SecdedStatus::DoubleError && decoded == (word ^ (1u << 13) ^ (1u << 27)));
+    std::cout << "ok: Hamming(39,32) SECDED corrects single-bit, detects double-bit (never mis-fixes)\n";
     return 0;
 }
