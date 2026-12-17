@@ -301,12 +301,18 @@ static bool squfs_quantum_all_zero(const u8 *buf)
 
 /* ------------------------------------------------------------------ */
 /* Superblock validation (mirrors validate_sb in src/squfs_image.cpp). */
+/* Debug: distinct codes for the failing sub-check (11..15).           */
 /* ------------------------------------------------------------------ */
 enum squfs_sb_status {
 	SQUFS_SB_OK = 0,
 	SQUFS_SB_CORRUPT,
 	SQUFS_SB_BAD_VERSION,
 	SQUFS_SB_BAD_GEOMETRY,
+	SQUFS_SB_DBG_MAGIC = 11,
+	SQUFS_SB_DBG_SECDED = 12,
+	SQUFS_SB_DBG_CRC = 13,
+	SQUFS_SB_DBG_HASH = 14,
+	SQUFS_SB_DBG_HASHCALL = 15,
 };
 
 static int squfs_validate_sb(const struct squfs_superblock *sb,
@@ -319,7 +325,7 @@ static int squfs_validate_sb(const struct squfs_superblock *sb,
 	__u64 data_off;
 
 	if (memcmp(sb->magic, "SQUFS01", 8) != 0)
-		return SQUFS_SB_CORRUPT;
+		return SQUFS_SB_DBG_MAGIC;
 	if (le32_to_cpu(sb->version) != 1)
 		return SQUFS_SB_BAD_VERSION;
 	if (le32_to_cpu(sb->quantum_bytes) != SQUFS_Q_BYTES ||
@@ -369,14 +375,14 @@ static int squfs_validate_sb(const struct squfs_superblock *sb,
 	crc = squfs_crc32c(buf, 20) ^ squfs_crc32c(buf + 24, 160 - 24);
 	memcpy(buf + 20, &crc, 4);
 	if (squfs_hash(tfm, buf, 160, hash) != 0)
-		return SQUFS_SB_CORRUPT;
+		return SQUFS_SB_DBG_HASHCALL;
 
 	if (secded != sb->secded)
-		return SQUFS_SB_CORRUPT;
+		return SQUFS_SB_DBG_SECDED;
 	if (crc != le32_to_cpu(sb->header_crc32c))
-		return SQUFS_SB_CORRUPT;
+		return SQUFS_SB_DBG_CRC;
 	if (memcmp(hash, sb->streebog256, 32) != 0)
-		return SQUFS_SB_CORRUPT;
+		return SQUFS_SB_DBG_HASH;
 	return SQUFS_SB_OK;
 }
 
@@ -1021,8 +1027,9 @@ static int squfs_fill_super(struct super_block *sb, void *data, int silent)
 		if (bak_status == 0)
 			bak_status = squfs_validate_sb(disk, tfm, file_bytes);
 		if (bak_status != SQUFS_SB_OK) {
-			pr_err("squfs_ro: no valid superblock (primary=%d backup=%d)\n",
-			       status, bak_status);
+			pr_err("squfs_ro: no valid superblock (primary=%d backup=%d file_bytes=%llu)\n",
+			       status, bak_status, file_bytes);
+			pr_err("squfs_ro: sb dump (first 64B): %*ph\n", 64, (u8 *)disk);
 			kfree(disk);
 			crypto_free_shash(tfm);
 			kfree(sbi);
