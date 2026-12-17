@@ -5,10 +5,12 @@ LDLIBS   := -lgcrypt
 
 BUILD    := build
 LIB_OBJS := $(BUILD)/squfs_crypto.o $(BUILD)/squfs_image.o $(BUILD)/squfs_wal.o \
-            $(BUILD)/squfs_verify.o $(BUILD)/squfs_probe.o $(BUILD)/qnex_abi.o
+            $(BUILD)/squfs_verify.o $(BUILD)/squfs_probe.o $(BUILD)/qnex_abi.o \
+            $(BUILD)/squfs_qmem.o
 TESTS    := $(BUILD)/test_streebog $(BUILD)/test_geometry $(BUILD)/test_superblock \
             $(BUILD)/test_wal_crash $(BUILD)/test_corruption $(BUILD)/test_probe \
-            $(BUILD)/test_abi_negotiation $(BUILD)/test_qnex_kernel $(BUILD)/test_wal_vm
+            $(BUILD)/test_abi_negotiation $(BUILD)/test_qnex_kernel $(BUILD)/test_wal_vm \
+            $(BUILD)/test_qmem_gf2
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 .PHONY: all clean test kmod
