@@ -93,6 +93,7 @@ static const u8 qmem_allowed[][2] = {
     { QMEM_ST_IDLE,         QMEM_ST_MAPPING },
     { QMEM_ST_MAPPING,      QMEM_ST_IDLE },        /* map/alloc abort */
     { QMEM_ST_MAPPING,      QMEM_ST_ACTIVE },      /* map commit (page_write) */
+    { QMEM_ST_MAPPING,      QMEM_ST_TEARDOWN },    /* reaper */
     { QMEM_ST_MAPPING,      QMEM_ST_QUARANTINED }, /* map failure */
     { QMEM_ST_ACTIVE,       QMEM_ST_HEAL },
     { QMEM_ST_ACTIVE,       QMEM_ST_TEARDOWN },
