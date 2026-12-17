@@ -153,8 +153,13 @@ A namespace consistency point: a full copy of the metadata (K bitmap quanta + T 
 **Protocol:** creation journals the manifest as a `WAL_TYPE_SNAPSHOT` transaction (type=2, payload = 1 quantum, `quanta[0].offset_in_extent` = absolute manifest quantum index); visibility arrives with the anchor store (direct write+fdatasync, A/B). Delete relinks the predecessor (anchor or manifest) with the same transaction. Rollback restores images in `WAL_TYPE_META` batches (<=8 quanta; inode table/directories first, **bitmap strictly last**), frees the truncated snapshots' runs (WAL-zeroing included) and erases the whole WAL region. A repeated rollback to the same target yields a byte-identical image. File data is not copied (rev1 never rewrites data in place; COW protection is via CAS pins, ADR-113).
 
 ## 10. Hash Byte Order
-All multi-byte integers are little-endian. Streebog-256/512 digests are stored in **canonical RFC 6986 §10 byte order**
-(the `squfs::streebog256/512` wrapper reverses libgcrypt's little-endian output).
+All multi-byte integers are little-endian. Streebog-256/512 digests are stored on disk in the **byte order reversed
+relative to the canonical RFC 6986 §10 print**: the kernel `streebog_generic` output (and the RFC print) is
+canonical, while the `squfs::streebog256/512` wrapper reverses libgcrypt's native output into this on-disk
+representation (ADR-115 §2.3 finding; this section previously described the desired rather than the actual order —
+fixed by the integration wave). `squfs_ro` reverses every kernel digest before comparing it with on-disk bytes;
+the empty-message KAT verifies the unwrapped canonical output. The snapshot manifest `QNXSNP01` and the anchor
+`QNXSNCT1` follow the same order.
 
 ## 11. Legacy
 `meta_rev = 0` (increment 01–03 images, kvolinit) keeps opening the old way: `data_offset = 655360`,

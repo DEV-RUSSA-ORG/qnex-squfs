@@ -28,8 +28,9 @@ void crypto_init() {
     });
 }
 
-// libgcrypt emits Streebog digests in reversed (little-endian state) byte order;
-// normalize to canonical GOST R 34.11-2012 / RFC 6986 section 10 byte order.
+// libgcrypt emits Streebog digests in the canonical RFC 6986 §10 byte order;
+// the SQUFS on-disk format stores the byte-reversed representation (ADR-115
+// §2.3, FORMAT §9), so the wrapper reverses libgcrypt's output on every call.
 void streebog256(const void* data, size_t len, uint8_t out[32]) {
     crypto_init();
     uint8_t raw[32];
