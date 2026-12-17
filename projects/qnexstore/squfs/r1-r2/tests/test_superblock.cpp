@@ -26,10 +26,19 @@ int main() {
     }
     std::cout << "ok: primary+backup superblock open read-only (write refused)\n";
 
-    uint8_t garbage[64];
-    fill_pattern(garbage, sizeof(garbage), 7);
-    uint8_t flip = static_cast<uint8_t>(garbage[0] ^ 0xff);
-    pwrite_raw(path, SQUFS_SB_OFFSET_PRIM + 28, &flip, 1);
+    // Deterministic multi-bit corruption: XOR the on-disk byte (a plain byte
+    // overwrite vs a random uuid field is a 1-bit delta with prob. 3.1%, which
+    // SECDED repairs silently and breaks the backup-fallback expectation).
+    auto flip_bits_at = [](const std::string& p, uint64_t off, uint8_t mask) {
+        int fd = ::open(p.c_str(), O_RDWR | O_CLOEXEC);
+        CHECK(fd >= 0);
+        uint8_t b = 0;
+        CHECK(::pread(fd, &b, 1, static_cast<off_t>(off)) == 1);
+        b = static_cast<uint8_t>(b ^ mask);
+        CHECK(::pwrite(fd, &b, 1, static_cast<off_t>(off)) == 1);
+        ::close(fd);
+    };
+    flip_bits_at(path, SQUFS_SB_OFFSET_PRIM + 28, 0x03); // 2 bits in one SECDED word
     {
         Image rw;
         CHECK(rw.open_rw(path, err) == 0);
@@ -41,7 +50,7 @@ int main() {
     }
     std::cout << "ok: corrupted primary superblock falls back to backup (degraded=2)\n";
 
-    pwrite_raw(path, SQUFS_SB_OFFSET_BAK + 28, &flip, 1);
+    flip_bits_at(path, SQUFS_SB_OFFSET_BAK + 28, 0x03);
     {
         Image im;
         CHECK(im.open_ro(path, err) != 0);
