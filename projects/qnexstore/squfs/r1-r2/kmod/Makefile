@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0
 obj-m += qnex_skel.o
 obj-m += qnex.o
+obj-m += squfs_vfs_ro.o
 ccflags-y += -I$(src)/../include -I$(src)
 
 KDIR ?= /lib/modules/$(shell uname -r)/build

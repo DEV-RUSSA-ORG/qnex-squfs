@@ -60,15 +60,15 @@ make -j"$(nproc)" all          # build build/squfs, build/squfs-probe, build/squ
 3) CLI: `create/mkdir/link/unlink/rename/truncate/ls/stat` (exit code = errno), `mkimg --inodes N`; namespace commands operate on rev1 images, kvolinit stays rev0 until Stage 1.B.
 4) Tests: +5 suites (bitmap, inode, dir, namespace e2e, WAL-ns crash matrix); isolated run 18/18 PASS.
 
-## 9. NOT Implemented (Explicit Limitations after R1–R2-04)
+## 9. Increment R1–R2-05 (Stage 1.B): read-only kernel VFS module `squfs_ro`
+1) `kmod/squfs_vfs_ro.c`: filesystem type `squfs_ro` (block device, forced `SB_RDONLY`): primary/backup superblock validation (SECDED-32 + CRC32C + kernel Streebog-256, RFC 6986 KAT on every mount), full inode-table check, eager root-directory validation; `lookup` by Streebog-256 name hash plus stored bytes, `readdir` with lazily formatted quanta, reads through the page cache (`read_folio`) over direct extents (<=512 KiB); `getattr`/`statfs`; `-EIO` on corruption, `-EROFS` on any mutation. The WAL area is not read on a read-only mount (fully applied transactions only). `qnex.c` untouched (ADR-115).
+2) Test kernel `6.1.176-qnex-vfs` (`CONFIG_DEBUG_INFO=y`, no KASAN — that build belongs to the integrator); VM harness `vm/orchestrate-vfs.sh` (workdir `squfs-auto/work-vfs`): deterministic tree (10 files, 2 subdirectories, 300 KiB file, hardlink), loop mount, `find`+`cmp`+Streebog-256 manifest comparison, EROFS/nlink/statfs/ENOENT/ENOTDIR checks, SysRq hard reset and re-mount, `-EIO` rejection of a corrupted copy, 0 BUG/Oops/WARNING in dmesg.
+3) Test helpers `tests/test_vfs_{extentmap,hash,statfs}` (built by the existing pattern; executed inside the VM only).
+
+## 10. NOT Implemented (Explicit Limitations after R1–R2-05)
 1. DMA, zero-copy SPSC/MPMC rings, high-performance multi-threaded QNEXQMEM (`QNEX_FEAT_QMEM_MAP` is not claimed).
-2. VFS/mount and kernel read path, root FS, snapshots, CAS deduplication, toric `T^N_L` representation, NASM optimizations. Metadata rev1 is ready as an on-disk contract (Stage 1.A); a read-only VFS mount is the next increment (1.B).
+2. A writable VFS (create/write through a mount), root FS, snapshots, CAS deduplication, toric `T^N_L` representation, NASM optimizations. The read-only mount is ready (Stage 1.B); a read-write VFS is the next increment (Stage 2).
 3. `2N+1` cluster, `NM+AB`, PQC transport, teleportation, NVMe/LTO tiering, LLM adaptation, GPU/ASIC.
-4. `CONFIG_DEBUG_INFO`/`DEBUG_INFO_BTF` are disabled in the test kernel to fit the 4-CPU / 8-GiB limit; `DEBUG_PAGEALLOC` is Kconfig-incompatible with KASAN in 6.1 (superseded by `PAGE_POISONING` + `slub_debug=FZPU` + KASAN). KCSAN and `FAULT_INJECTION` were not enabled.
-5. Performance on ramdisk/loop/qcow2 was neither measured nor claimed (functional verification under sanitizers only). Production readiness is not claimed.
+4. `DEBUG_INFO_BTF` is not enabled; the `6.1.176-qnex-vfs` kernel deliberately has no KASAN/UBSAN/lockdep (the integrator contour of increment 03 owns that build). KCSAN and `FAULT_INJECTION` were not enabled.
+5. Performance on ramdisk/loop/qcow2 was neither measured nor claimed (functional verification only). Production readiness is not claimed.
 6. rev1 limits: direct extents only (files/directories <= 512 KiB), no rmdir and no file-content write path via namespace; a full link-count fsck is not implemented (verify checks structure and cross-references).
-1. DMA, zero-copy SPSC/MPMC rings, high-performance multi-threaded QNEXQMEM (`QNEX_FEAT_QMEM_MAP` is not claimed).
-2. VFS/mount, directories/inodes, root FS, snapshots, CAS deduplication, toric `T^N_L` representation, NASM optimizations.
-3. `2N+1` cluster, `NM+AB`, PQC transport, teleportation, NVMe/LTO tiering, LLM adaptation, GPU/ASIC.
-4. `CONFIG_DEBUG_INFO`/`DEBUG_INFO_BTF` are disabled in the test kernel to fit the 4-CPU / 8-GiB limit; `DEBUG_PAGEALLOC` is Kconfig-incompatible with KASAN in 6.1 (superseded by `PAGE_POISONING` + `slub_debug=FZPU` + KASAN). KCSAN and `FAULT_INJECTION` were not enabled.
-5. Performance on ramdisk/loop/qcow2 was neither measured nor claimed (functional verification under sanitizers only). Production readiness is not claimed.

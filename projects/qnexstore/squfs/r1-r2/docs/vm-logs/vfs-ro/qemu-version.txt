@@ -1,0 +1,2 @@
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+6.8.0-155-generic

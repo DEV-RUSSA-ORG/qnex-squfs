@@ -17,7 +17,8 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
             $(BUILD)/test_bitmap $(BUILD)/test_inode $(BUILD)/test_dir \
             $(BUILD)/test_namespace $(BUILD)/test_wal_ns_crash $(BUILD)/test_qmem_gf2 \
             $(BUILD)/test_scsi_engine $(BUILD)/test_iscsi_target $(BUILD)/test_nfsd \
-            $(BUILD)/test_torus_tele $(BUILD)/test_cas $(BUILD)/test_cas_hardening
+            $(BUILD)/test_torus_tele $(BUILD)/test_cas $(BUILD)/test_cas_hardening \
+            $(BUILD)/test_vfs_extentmap $(BUILD)/test_vfs_hash $(BUILD)/test_vfs_statfs
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 .PHONY: all clean test kmod
