@@ -3,7 +3,7 @@
 ## 1. Область действия
 Локальный MVP нового формата `SQUFS01` по `SQUFS-CANON-v1`:
 1) жёсткая геометрия **8 КиБ (квант) / 64 КиБ (экстент)**;
-2) primary/backup суперблоки с CRC32C + SECDED + ГОСТ Стрибог-256 (`libgcrypt`, порядок RFC 6986);
+2) primary/backup суперблоки с CRC32C + SECDED Hamming(39,32) (коррекция одиночных, детект двойных) + ГОСТ Стрибог-256 (`libgcrypt`, порядок RFC 6986);
 3) WAL с агрегацией записей 8 КиБ в экстенты 64 КиБ, `fdatasync → COMMITTED → ACK` и идемпотентным replay;
 4) read-only `squfs verify` (JSON `squfs-verify/1`, не изменяет образ);
 5) read-only `squfs-probe` (JSON `squfs-probe/1`, capability matrix, без автоназначения в пул);

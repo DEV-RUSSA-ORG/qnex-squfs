@@ -14,7 +14,7 @@ Linear image layout (all offsets 64 KiB-aligned):
 4. `0x0A0000` (640 KiB): **data area** — array of strictly 64 KiB extents (8 quanta of 8 KiB).
 
 Integrity protection:
-- `SuperblockV1`: header CRC32C (`[0..20) ^ [24..160)`), 8-bit parity guard `secded` (`[0..20) + [24..148)`), **GOST R 34.11-2012 Streebog-256** (`[0..160)` with the hash field zeroed).
+- `SuperblockV1`: header CRC32C (`[0..20) ^ [24..160)`), **Hamming(39,32) SECDED** (port of the qtafs NH-106 profile, `kernel/qnex-uapi/secded.c`): one code byte per 32-bit word of the body `[0..20) + [24..148)` (`secded_words[36]`, plus the `secded` XOR fold as a fast reject) — single-bit errors corrected, double-bit errors detected without mis-fix; **GOST R 34.11-2012 Streebog-256** (`[0..160)` with the hash field zeroed).
 - Streebog is implemented **only via the vetted `libgcrypt` library** (`GCRY_MD_STRIBOG256/512`), verified against official RFC 6986 vectors (M1, M2) and the standard author's reference files (`adegtyarev/streebog`, `examples/M1`, `examples/M2`). No custom cryptography is written.
 - **Streebog byte order:** `libgcrypt 1.10.x` emits digests in reversed (little-endian state) byte order relative to RFC 6986 §10. The `squfs::streebog256/512` wrapper normalizes output to canonical RFC 6986 byte order (`00557be5…` for M1-256, `508f7e55…` for M2-256) so on-disk hashes and CAS keys are identical across C++, Linux kernel, NASM, and hardware accelerators.
 - Format version `version = 1`; magic `SQUFS01\0`.

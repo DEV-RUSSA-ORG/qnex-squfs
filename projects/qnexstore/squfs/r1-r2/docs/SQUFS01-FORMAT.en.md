@@ -30,10 +30,11 @@ Minimum image size: `655360 + 8 * 65536 = 1,179,648` B; size must be a multiple 
 | 80 | `label[32]` | char[32] | Volume label (NUL-terminated) |
 | 112 | `seq` | u32 | Initial `1` |
 | 116 | `reserved_geom[8]` | u32[8] | `0` (geometry reserve) |
-| 148 | `secded` | u8 | Parity guard over `[0..20) + [24..148)` (with `secded=0`) |
+| 148 | `secded` | u8 | XOR fold of `secded_words` over `[0..20) + [24..148)` (with `secded=0`); fast reject |
 | 149 | `reserved1[11]` | u8[11] | `0` |
 | 160 | `streebog256[32]` | u8[32] | Streebog-256 over `[0..160)` (with `streebog256=0`), RFC 6986 order |
-| 192 | `reserved2[1856]` | u8[1856] | `0` |
+| 192 | `secded_words[36]` | u8[36] | Hamming(39,32) code byte per 32-bit word of the body (little-endian); single-bit errors corrected, double-bit detected (never mis-fixed) |
+| 228 | `reserved2[1820]` | u8[1820] | `0` |
 
 ## 3. WAL: `WalTxnHeaderV1` (8192 B) + 8 Payload Quanta
 | Offset | Field | Type | Description |
@@ -47,9 +48,10 @@ Minimum image size: `655360 + 8 * 65536 = 1,179,648` B; size must be a multiple 
 | 36 | `header_crc32c` | u32 | `crc32c([0..36)) ^ crc32c([40..400))` |
 | 40 | `quanta[8]` | 8 × 40 B | `crc32c` (4 B) + `streebog[32]` + `offset_in_extent` (4 B) |
 | 360 | `extent_streebog[32]` | u8[32] | Streebog-256 over 64 KiB (invalid quanta = zeros) |
-| 392 | `secded` | u8 | Parity guard over `[0..36) + [40..400)` |
-| 393 | `reserved_pad[7]` | u8[7] | `0` |
-| 400 | `reserved[7792]` | u8[7792] | `0` |
+| 392 | `secded` | u8 | XOR fold of `secded_words` over `[0..36) + [40..392)` (with `secded=0`); fast reject |
+| 393 | `reserved_pad[7]` | u8[7] | `0` (covered by `header_crc32c`) |
+| 400 | `secded_words[97]` | u8[97] | Hamming(39,32) code byte per 32-bit word of the body (little-endian) |
+| 497 | `reserved[7695]` | u8[7695] | `0` |
 
 ## 4. Write and Recovery Protocol
 1. Write `PREPARED` (zero old header → 8 payload quanta → header) → `fdatasync`.
