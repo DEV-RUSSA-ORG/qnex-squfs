@@ -70,11 +70,15 @@ check_tree() {
 }
 
 check_durable_bytes() {
-    cmp "$MNT/alpha/file_a1" /tmp/src/alpha/file_a1 || fail "$1: file_a1 bytes"
-    cmp "$MNT/alpha/file_a2" /tmp/src/alpha/file_a2 || fail "$1: file_a2 bytes"
-    cmp "$MNT/alpha/file_a3.moved" /tmp/src/beta/file_a3 || fail "$1: file_a3.moved bytes"
-    cmp "$MNT/big.bin" /tmp/src/big.bin || fail "$1: big.bin bytes"
-    cmp "$MNT/rwtest_b" /tmp/src/alpha/file_a1 || fail "$1: rename-over bytes"
+    for pair in "alpha/file_a1:alpha/file_a1" "alpha/file_a2:alpha/file_a2" "alpha/file_a3.moved:beta/file_a3" "big.bin:big.bin" "rwtest_b:alpha/file_a1"; do
+        m="${pair%%:*}"; s="${pair##*:}"
+        if ! cmp "$MNT/$m" "/tmp/src/$s"; then
+            echo "DBG our $m:"; od -An -tx1 -N32 "$MNT/$m"
+            echo "DBG src $s:"; od -An -tx1 -N32 "/tmp/src/$s"
+            ls -l "$MNT/$m" "/tmp/src/$s"
+            fail "$1: $m bytes"
+        fi
+    done
     echo "ok: $1 durable files byte-identical"
 }
 
@@ -94,9 +98,11 @@ check_nlink() {
     [ "$n" = "2" ] || fail "$1: nlink(alpha)=$n want 2"
     n=$(stat -c %h "$MNT/beta/deep2")
     [ "$n" = "1" ] || fail "$1: nlink(deep2)=$n want 1"
+    # rev1 canon (src/squfs_fs.cpp): nlink is adjusted on mkdir/rmdir only;
+    # a rename between parents does NOT rebalance the subdir counts.
     n=$(stat -c %h "$MNT/beta")
-    [ "$n" = "2" ] || fail "$1: nlink(beta)=$n want 2 (rmdir dropped deep1)"
-    echo "ok: $1 nlink values (hardlink=2, root=3, alpha=2, beta=2, deep2=1)"
+    [ "$n" = "1" ] || fail "$1: nlink(beta)=$n want 1 (canon: rename drift)"
+    echo "ok: $1 nlink values (hardlink=2, root=3, alpha=2, beta=1 canon-drift, deep2=1)"
 }
 
 check_fsync_matrix() {
@@ -183,6 +189,12 @@ grep -q " $MNT squfs_rw rw" /proc/mounts || fail "mount is not read-write"
 mkdir "$MNT/alpha" "$MNT/beta" || fail "mkdir alpha/beta"
 # durable content first: one sync flushes exactly this set through the WAL
 dd if=/tmp/src/alpha/file_a1 of="$MNT/alpha/file_a1" || fail "write file_a1"
+echo "DBG readback:"; od -An -tx1 -N16 "$MNT/alpha/file_a1"
+printf 'HELLOSQUFS' > "$MNT/alpha/probe" || fail "probe write"
+echo "DBG probe:"; od -An -tx1 -N10 "$MNT/alpha/probe"
+sh -c 'od -An -tx1 -N16 "$1"' _ "$MNT/alpha/file_a1"
+rm "$MNT/alpha/probe"
+cmp "$MNT/alpha/file_a1" /tmp/src/alpha/file_a1 && echo "DBG pre-sync file_a1 MATCH" || echo "DBG pre-sync file_a1 DIFFER"
 dd if=/tmp/src/alpha/file_a2 of="$MNT/alpha/file_a2" || fail "write file_a2"
 dd if=/tmp/src/beta/file_a3  of="$MNT/beta/file_a3"  || fail "write file_a3"
 dd if=/tmp/src/big.bin       of="$MNT/big.bin"       || fail "write big.bin"
