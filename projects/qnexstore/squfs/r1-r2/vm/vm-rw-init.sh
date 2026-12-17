@@ -1,0 +1,282 @@
+#!/bin/sh
+# RW wave (autonomous rwvfs): disposable VM init for the squfs_rw VFS trials
+# (BusyBox PID 1, KASAN/UBSAN/lockdep kernel). Runs ONLY inside QEMU on
+# ai.lan, network=none.
+#
+# The SQUFS image lives on /dev/vda at offset 8 MiB, mounted through a loop
+# device, so a SysRq hard reset discards exactly the pages the kernel did not
+# write back - the crash matrix is exact, no dd-persistence step involved.
+#
+# Phase 1: build the image, mount -t squfs_rw, exercise the write path
+#          (create/mkdir/cp/rename/unlink/rmdir/hardlink, fsync matrix),
+#          ENOSPC on a 2 MiB side image, EIO on a corrupted copy, degraded
+#          read-only mount on a 2-bit-torn primary superblock, marker, reset.
+# Phase 2: verify byte-exact content, namespace durability, fsync matrix
+#          results, repeated mount, squfs_ro cross-check, dmesg audit.
+
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs -o size=256m tmpfs /tmp
+
+MNT=/mnt
+IMG_OFF=8388608
+MARKER="SQUFSRWPHASE2"
+
+fail() {
+    echo "QNEX_RW_VM_TESTS_FAIL: $1"
+    dmesg | tail -40
+    poweroff -f
+}
+
+# --- deterministic source content (regenerated identically in both phases) ---
+gen_src_tree() {
+    rm -rf /tmp/src
+    mkdir -p /tmp/src/alpha /tmp/src/beta
+    /squfs genpattern --seed 11 --len 8192   --out /tmp/src/alpha/file_a1
+    /squfs genpattern --seed 12 --len 65536  --out /tmp/src/alpha/file_a2
+    /squfs genpattern --seed 13 --len 4096   --out /tmp/src/beta/file_a3
+    /squfs genpattern --seed 14 --len 10000  --out /tmp/src/file_b1
+    /squfs genpattern --seed 15 --len 50000  --out /tmp/src/file_c1
+    /squfs genpattern --seed 16 --len 50000  --out /tmp/src/file_c2
+    /squfs genpattern --seed 17 --len 300000 --out /tmp/src/big.bin
+}
+
+expected_tree() {
+    cat <<'EOF'
+.
+./alpha
+./alpha/file_a1
+./alpha/file_a2
+./alpha/file_a3.moved
+./beta
+./beta/deep2
+./beta/file_b1
+./beta/hard_a1
+./big.bin
+./empty
+./file_c
+./rwtest_b
+EOF
+}
+
+check_tree() {
+    (cd "$MNT" && find . | sort) > /tmp/list.mnt
+    expected_tree > /tmp/list.exp
+    echo "--- tree ($1)"; cat /tmp/list.mnt
+    cmp /tmp/list.mnt /tmp/list.exp || fail "$1: namespace tree mismatch"
+    echo "ok: $1 namespace tree exact"
+}
+
+check_durable_bytes() {
+    cmp "$MNT/alpha/file_a1" /tmp/src/alpha/file_a1 || fail "$1: file_a1 bytes"
+    cmp "$MNT/alpha/file_a2" /tmp/src/alpha/file_a2 || fail "$1: file_a2 bytes"
+    cmp "$MNT/alpha/file_a3.moved" /tmp/src/beta/file_a3 || fail "$1: file_a3.moved bytes"
+    cmp "$MNT/big.bin" /tmp/src/big.bin || fail "$1: big.bin bytes"
+    cmp "$MNT/rwtest_b" /tmp/src/alpha/file_a1 || fail "$1: rename-over bytes"
+    echo "ok: $1 durable files byte-identical"
+}
+
+check_manifest() {
+    (cd "$MNT/alpha" && /test_vfs_hash $(find . -type f | sort) | awk '{print $1}' | sort) > /tmp/man.mnt
+    (cd /tmp/src && /test_vfs_hash ./alpha/file_a1 ./alpha/file_a2 ./beta/file_a3 | awk '{print $1}' | sort) > /tmp/man.src
+    cmp /tmp/man.mnt /tmp/man.src || fail "$1: streebog256 manifest mismatch"
+    echo "ok: $1 streebog256 manifest identical"
+}
+
+check_nlink() {
+    n=$(stat -c %h "$MNT/beta/hard_a1")
+    [ "$n" = "2" ] || fail "$1: nlink(hard_a1)=$n want 2"
+    n=$(stat -c %h "$MNT")
+    [ "$n" = "3" ] || fail "$1: nlink(root)=$n want 3"
+    n=$(stat -c %h "$MNT/alpha")
+    [ "$n" = "2" ] || fail "$1: nlink(alpha)=$n want 2"
+    n=$(stat -c %h "$MNT/beta/deep2")
+    [ "$n" = "2" ] || fail "$1: nlink(deep2)=$n want 2"
+    echo "ok: $1 nlink values (hardlink=2, root=3, alpha=2, deep2=2)"
+}
+
+check_fsync_matrix() {
+    # durable file: full content survived the reset
+    cmp "$MNT/alpha/file_a1" /tmp/src/alpha/file_a1 || fail "$1: fsync file lost data"
+    # no-fsync file: metadata durable (size) but data pages lost -> zeros
+    sz=$(stat -c %s "$MNT/beta/file_b1")
+    [ "$sz" = "10000" ] || fail "$1: file_b1 size=$sz want 10000"
+    cmp "$MNT/beta/file_b1" /dev/zero || fail "$1: file_b1 must be zeros"
+    # half-fsync file: head durable, tail zeros
+    sz=$(stat -c %s "$MNT/file_c")
+    [ "$sz" = "100000" ] || fail "$1: file_c size=$sz want 100000"
+    dd if="$MNT/file_c" of=/tmp/c.head bs=1000 count=50 2>/dev/null
+    cmp /tmp/c.head /tmp/src/file_c1 || fail "$1: file_c head must be durable"
+    dd if="$MNT/file_c" of=/tmp/c.tail bs=1000 skip=50 2>/dev/null
+    cmp /tmp/c.tail /dev/zero || fail "$1: file_c tail must be zeros"
+    echo "ok: $1 fsync matrix (durable kept, un-fsynced data lost, sizes kept)"
+}
+
+echo "=== QNEX RW VM BOOT (squfs_rw, kernel $(uname -r)) ==="
+uname -a
+
+for m in virtio virtio_ring virtio_pci_legacy_dev virtio_pci_modern_dev virtio_pci virtio_blk brd loop streebog_generic; do
+    insmod "/lib/modules/$m.ko" || fail "insmod $m"
+done
+insmod /squfs_vfs_rw.ko || fail "insmod squfs_vfs_rw"
+insmod /squfs_vfs_ro.ko || fail "insmod squfs_vfs_ro"
+lsmod | grep -q squfs_vfs_rw || fail "squfs_vfs_rw not in lsmod"
+
+dd if=/dev/vda of=/tmp/marker.bin bs=512 count=1 2>/dev/null
+if [ "$(head -c 13 /tmp/marker.bin)" = "$MARKER" ]; then
+    echo "=== PHASE 2: post-reset verification ==="
+
+    dd if=/dev/vda of=/tmp/post.img bs=1M skip=8 count=32 2>/dev/null || fail "extract image from vda"
+    /squfs verify /tmp/post.img --json | tee /tmp/verify2.json | grep -q '"ok": true' \
+        || fail "user-space verify of the post-reset image"
+    echo "ok: PHASE2 user-space verify of the post-reset image"
+
+    gen_src_tree
+    losetup -o "$IMG_OFF" /dev/loop0 /dev/vda || fail "losetup vda"
+    mount -t squfs_rw /dev/loop0 "$MNT" || fail "PHASE2 mount squfs_rw"
+
+    check_tree "PHASE2"
+    check_durable_bytes "PHASE2"
+    check_manifest "PHASE2"
+    check_nlink "PHASE2"
+    check_fsync_matrix "PHASE2"
+    echo "ok: PHASE2 mount after hard reset - committed state intact"
+
+    umount "$MNT" || fail "PHASE2 umount"
+    mount -t squfs_rw /dev/loop0 "$MNT" || fail "PHASE2 repeated mount"
+    check_tree "PHASE2-remount"
+    check_durable_bytes "PHASE2-remount"
+    echo "ok: PHASE2 repeated mount consistent"
+    umount "$MNT" || fail "PHASE2 repeated umount"
+
+    losetup -o "$IMG_OFF" /dev/loop1 /dev/vda || fail "losetup vda ro"
+    mount -t squfs_ro -o ro /dev/loop1 /mnt2 || fail "PHASE2 squfs_ro cross-mount"
+    cmp /mnt2/alpha/file_a1 /tmp/src/alpha/file_a1 || fail "PHASE2 squfs_ro byte compare"
+    umount /mnt2 || fail "PHASE2 squfs_ro umount"
+    echo "ok: PHASE2 squfs_ro cross-check byte-identical"
+
+    echo "=== KERNEL DMESG AUDIT ==="
+    if dmesg | grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|Kernel panic|KASAN|UBSAN|lockdep|LOCKDEP"; then
+        fail "dmesg audit found kernel errors"
+    else
+        echo "QNEX_DMESG_CLEAN"
+    fi
+    echo "QNEX_RW_VM_TESTS_PASS"
+    sync
+    poweroff -f
+fi
+
+echo "=== PHASE 1: build image, mount squfs_rw, exercise the write path ==="
+gen_src_tree
+/squfs mkimg /tmp/rw.img --size 32MiB --label rw-vm01 || fail "mkimg"
+dd if=/tmp/rw.img of=/dev/vda bs=1M seek=8 conv=notrunc 2>/dev/null || fail "persist image to vda"
+sync
+
+losetup -o "$IMG_OFF" /dev/loop0 /dev/vda || fail "losetup vda"
+mount -t squfs_rw /dev/loop0 "$MNT" || fail "mount squfs_rw"
+grep -q " $MNT squfs_rw rw" /proc/mounts || fail "mount is not read-write"
+
+mkdir "$MNT/alpha" "$MNT/beta" || fail "mkdir alpha/beta"
+# durable copies (dd conv=fdatasync -> writeback + flush through the WAL)
+dd if=/tmp/src/alpha/file_a1 of="$MNT/alpha/file_a1" conv=fdatasync 2>/dev/null || fail "write file_a1"
+dd if=/tmp/src/alpha/file_a2 of="$MNT/alpha/file_a2" conv=fdatasync 2>/dev/null || fail "write file_a2"
+dd if=/tmp/src/beta/file_a3  of="$MNT/beta/file_a3"  conv=fdatasync 2>/dev/null || fail "write file_a3"
+dd if=/tmp/src/big.bin       of="$MNT/big.bin"       conv=fdatasync 2>/dev/null || fail "write big.bin"
+touch "$MNT/empty"
+# NOT durable: plain cp (data pages stay dirty until reset)
+cp /tmp/src/file_b1 "$MNT/beta/file_b1" || fail "cp file_b1"
+# fsync matrix: durable head + volatile tail
+dd if=/tmp/src/file_c1 of="$MNT/file_c" bs=1000 conv=fdatasync 2>/dev/null || fail "write file_c head"
+dd if=/tmp/src/file_c2 of="$MNT/file_c" bs=1000 seek=50 conv=notrunc 2>/dev/null || fail "write file_c tail"
+
+# rename over an existing file (dropped inode's extents return to the bitmap)
+dd if=/tmp/src/alpha/file_a1 of="$MNT/rwtest_a" conv=fdatasync 2>/dev/null || fail "write rwtest_a"
+dd if=/tmp/src/file_b1       of="$MNT/rwtest_b" conv=fdatasync 2>/dev/null || fail "write rwtest_b"
+mv "$MNT/rwtest_a" "$MNT/rwtest_b" || fail "rename over existing file"
+
+# rename cycles and directory moves
+mkdir -p "$MNT/alpha/deep1/deep2" || fail "mkdir deep tree"
+mv "$MNT/beta/file_a3" "$MNT/alpha/file_a3.moved" || fail "rename file cross-dir"
+mv "$MNT/alpha/deep1" "$MNT/beta/deep1" || fail "rename directory"
+mv "$MNT/beta/deep1/deep2" "$MNT/beta/deep2" || fail "rename subdirectory out"
+if rmdir "$MNT/beta/deep1" 2>/dev/null; then :; else fail "rmdir empty deep1"; fi
+ln "$MNT/alpha/file_a1" "$MNT/beta/hard_a1" || fail "hardlink"
+rm "$MNT/beta/file_a3" 2>/dev/null && fail "rm of moved file_a3 should be ENOENT" || :
+# canonical refusals
+if mv "$MNT/alpha" "$MNT/alpha/x" 2>/dev/null; then fail "rename dir into own subtree accepted"; fi
+if mv "$MNT/beta/file_b1" "$MNT/alpha" 2>/dev/null; then fail "rename onto a directory accepted"; fi
+if mv "$MNT/nonexistent" "$MNT/x" 2>/dev/null; then fail "rename of missing name accepted"; fi
+if mkdir "$MNT/alpha/file_a1/child" 2>/dev/null; then fail "mkdir through a file accepted"; fi
+if echo x > "$MNT/alpha" 2>/dev/null; then fail "create over a directory accepted"; fi
+if rmdir "$MNT/alpha" 2>/dev/null; then fail "rmdir of a non-empty directory accepted"; fi
+if rmdir "$MNT/beta/hard_a1" 2>/dev/null; then fail "rmdir of a regular file accepted"; fi
+echo "ok: PHASE1 write path (create/mkdir/cp/fsync/rename/rmdir/hardlink) + canonical refusals"
+
+check_tree "PHASE1"
+check_durable_bytes "PHASE1"
+check_manifest "PHASE1"
+check_nlink "PHASE1"
+if [ -e "$MNT/no-such-name" ]; then fail "ENOENT name exists"; fi
+echo "ok: PHASE1 in-live verification"
+
+umount "$MNT" || fail "PHASE1 umount"
+echo "ok: PHASE1 clean umount (loop on /dev/vda keeps only written-back data)"
+
+# --- ENOSPC on a 2 MiB image (20 data extents, 19 usable) ---
+/squfs mkimg /tmp/small.img --size 2MiB --label rw-enospc || fail "mkimg small"
+losetup /dev/loop2 /tmp/small.img || fail "losetup small"
+mount -t squfs_rw /dev/loop2 /mnt2 || fail "mount small"
+n=0
+while dd if=/dev/zero of="/mnt2/fill$n" bs=65536 count=1 2>/dev/null; do
+    n=$((n + 1))
+    [ "$n" -gt 40 ] && fail "ENOSPC never hit"
+done
+echo "ok: ENOSPC hit after $n files (512K truncate next must fail)"
+if dd if=/dev/zero of=/mnt2/big bs=65536 count=8 2>/dev/null; then
+    fail "512K write on an exhausted volume accepted"
+fi
+rm /mnt2/fill0 || fail "rm on full volume"
+dd if=/dev/zero of=/mnt2/after bs=65536 count=1 2>/dev/null || fail "write after rm on full volume"
+umount /mnt2 || fail "umount small"
+losetup -d /dev/loop2 || fail "losetup -d small"
+echo "ok: ENOSPC + free-on-rm + rewrite"
+
+# --- EIO: corrupted directory quantum must fail the mount ---
+cp /tmp/small.img /tmp/corrupt.img
+K=$(/squfs verify /tmp/small.img --json | grep -o '"bitmap_quanta": [0-9]*' | tr -cd '0-9')
+T=$(/squfs verify /tmp/small.img --json | grep -o '"inode_quanta": [0-9]*' | tr -cd '0-9')
+DOFF=$(( 655360 + (K + T) * 8192 ))
+/squfs read /tmp/corrupt.img --offset "$DOFF" --len 8192 --out /tmp/rootq.bin || fail "read root quantum"
+b=$(od -An -tx1 -j200 -N1 /tmp/rootq.bin | tr -d ' \n')
+nb=$(( 0x$b ^ 0xff ))
+printf "$(printf '\\x%02x' "$nb")" | dd of=/tmp/rootq.bin bs=1 seek=200 conv=notrunc 2>/dev/null
+/squfs write /tmp/corrupt.img --offset "$DOFF" --file /tmp/rootq.bin --len 8192 >/dev/null || fail "write corrupted root quantum"
+losetup /dev/loop3 /tmp/corrupt.img || fail "losetup corrupt"
+if mount -t squfs_rw /dev/loop3 /mnt2 2>/dev/null; then
+    fail "corrupted directory quantum mounted successfully (want -EIO)"
+fi
+losetup -d /dev/loop3
+echo "ok: corrupted directory quantum rejected at mount (-EIO)"
+
+# --- degraded: torn primary superblock (2 bits) -> backup fallback, RO ---
+dd if=/dev/vda of=/tmp/degr.img bs=1M skip=8 count=32 2>/dev/null || fail "copy image for degraded test"
+b1=$(od -An -tx1 -j200 -N1 /tmp/degr.img | tr -d ' \n')
+b2=$(( (0x$b1 ^ 0x03) & 0xff ))
+printf "$(printf '\\x%02x' "$b2")" | dd of=/tmp/degr.img bs=1 seek=200 conv=notrunc 2>/dev/null
+losetup /dev/loop4 /tmp/degr.img || fail "losetup degraded"
+mount -t squfs_rw /dev/loop4 /mnt2 || fail "degraded mount refused (want success, read-only)"
+grep -q " /mnt2 squfs_rw ro" /proc/mounts || fail "degraded mount is not read-only"
+if mkdir /mnt2/nope 2>/dev/null; then fail "mkdir on degraded mount accepted"; fi
+cmp /mnt2/alpha/file_a1 /tmp/src/alpha/file_a1 || fail "degraded read mismatch"
+umount /mnt2 || fail "umount degraded"
+losetup -d /dev/loop4
+echo "ok: degraded mount (backup superblock) - read-only, EROFS, reads intact"
+
+printf '%s' "$MARKER" | dd of=/dev/vda bs=1 count=13 conv=notrunc 2>/dev/null || fail "write marker"
+sync
+echo "ok: marker written - SysRq hard reset now"
+echo b > /proc/sysrq-trigger
+sleep 5
+fail "SysRq reset did not reboot"
