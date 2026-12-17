@@ -22,7 +22,17 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
             $(BUILD)/test_snap $(BUILD)/test_snap_crash $(BUILD)/test_snap_gc $(BUILD)/test_meta_fuzz
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
-.PHONY: all clean test kmod
+# TSan contour (ADR-117): every object linked into a TSan binary must be
+# instrumented, so the library objects are rebuilt in a separate tree.
+# Targets: factually multithreaded tests only (test_qnex_kernel needs the
+# kernel module device and is covered by the VM contour instead).
+TSAN_BUILD    := $(BUILD)/tsan
+TSAN_CXXFLAGS := -fsanitize=thread -g -O1 -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -pthread
+TSAN_LIB_OBJS := $(LIB_OBJS:$(BUILD)/%=$(TSAN_BUILD)/%)
+TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target
+DEPS         += $(TSAN_LIB_OBJS:.o=.d)
+
+.PHONY: all clean test kmod tsan
 all: $(BINS) $(TESTS)
 
 -include $(DEPS)
@@ -52,6 +62,22 @@ $(BUILD)/squfs-nfsd: src/squfs_nfsd_main.cpp $(LIB_OBJS) | $(BUILD)
 
 $(BUILD)/test_%: tests/test_%.cpp $(LIB_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -Ikmod $< $(LIB_OBJS) -o $@ $(LDLIBS)
+
+$(TSAN_BUILD):
+	mkdir -p $(TSAN_BUILD)
+
+$(TSAN_BUILD)/%.o: src/%.cpp | $(TSAN_BUILD)
+	$(CXX) $(TSAN_CXXFLAGS) -c $< -o $@
+
+$(TSAN_BUILD)/test_%: tests/test_%.cpp $(TSAN_LIB_OBJS) | $(TSAN_BUILD)
+	$(CXX) $(TSAN_CXXFLAGS) -Ikmod $< $(TSAN_LIB_OBJS) -o $@ $(LDLIBS)
+
+# Keep the instrumented objects: pattern-rule products are otherwise deleted
+# as intermediates after linking, forcing a full rebuild on every run.
+.SECONDARY: $(TSAN_LIB_OBJS)
+
+# TSan contour (ADR-117): instrumented multithreaded targets for run-tsan.sh.
+tsan: $(TSAN_TESTS)
 
 kmod:
 	$(MAKE) -C kmod
