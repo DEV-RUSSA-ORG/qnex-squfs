@@ -17,7 +17,7 @@ run_one() {
     fi
 }
 
-for t in test_streebog test_geometry test_superblock test_wal_crash test_corruption test_probe test_abi_negotiation test_cas; do
+for t in test_streebog test_geometry test_superblock test_wal_crash test_corruption test_probe test_abi_negotiation test_cas test_cas_hardening; do
     run_one "$t" "./build/$t"
 done
 

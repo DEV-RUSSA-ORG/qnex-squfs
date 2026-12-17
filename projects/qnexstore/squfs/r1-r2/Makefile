@@ -10,7 +10,7 @@ LIB_OBJS := $(BUILD)/squfs_crypto.o $(BUILD)/squfs_image.o $(BUILD)/squfs_wal.o 
 TESTS    := $(BUILD)/test_streebog $(BUILD)/test_geometry $(BUILD)/test_superblock \
             $(BUILD)/test_wal_crash $(BUILD)/test_corruption $(BUILD)/test_probe \
             $(BUILD)/test_abi_negotiation $(BUILD)/test_qnex_kernel $(BUILD)/test_wal_vm \
-            $(BUILD)/test_cas
+            $(BUILD)/test_cas $(BUILD)/test_cas_hardening
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 .PHONY: all clean test kmod
