@@ -12,7 +12,8 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_geometry $(BUILD)/test_superblo
             $(BUILD)/test_wal_crash $(BUILD)/test_corruption $(BUILD)/test_probe \
             $(BUILD)/test_abi_negotiation $(BUILD)/test_qnex_kernel $(BUILD)/test_wal_vm \
             $(BUILD)/test_bitmap $(BUILD)/test_inode $(BUILD)/test_dir \
-            $(BUILD)/test_namespace $(BUILD)/test_wal_ns_crash
+            $(BUILD)/test_namespace $(BUILD)/test_wal_ns_crash \
+            $(BUILD)/test_vfs_extentmap $(BUILD)/test_vfs_hash $(BUILD)/test_vfs_statfs
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 .PHONY: all clean test kmod
