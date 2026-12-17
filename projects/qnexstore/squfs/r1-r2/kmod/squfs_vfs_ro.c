@@ -264,7 +264,8 @@ static int squfs_hash(struct crypto_shash *tfm, const void *data,
 }
 
 /* Streebog-256 over a directory quantum with its checksum field zeroed
- * (streaming: no 8 KiB stack copy).
+ * (streaming: no 8 KiB stack copy). Output is reversed into the on-disk
+ * squfs::streebog256 representation, like every other squfs_hash caller.
  */
 static int squfs_hash_quantum(struct crypto_shash *tfm, const u8 *buf,
 			      u8 out[32])
@@ -272,8 +273,10 @@ static int squfs_hash_quantum(struct crypto_shash *tfm, const u8 *buf,
 	static const u8 zero[32] = { 0 };
 	const unsigned int hoff =
 		offsetof(struct squfs_dir_quantum, streebog256);
+	u8 raw[32];
 	SHASH_DESC_ON_STACK(desc, tfm);
 	int ret;
+	int i;
 
 	desc->tfm = tfm;
 	ret = crypto_shash_init(desc);
@@ -285,9 +288,13 @@ static int squfs_hash_quantum(struct crypto_shash *tfm, const u8 *buf,
 		ret = crypto_shash_update(desc, buf + hoff + 32,
 					  SQUFS_Q_BYTES - hoff - 32);
 	if (ret == 0)
-		ret = crypto_shash_final(desc, out);
+		ret = crypto_shash_final(desc, raw);
 	shash_desc_zero(desc);
-	return ret;
+	if (ret != 0)
+		return ret;
+	for (i = 0; i < 32; i++)
+		out[i] = raw[31 - i];
+	return 0;
 }
 
 /* ------------------------------------------------------------------ */
