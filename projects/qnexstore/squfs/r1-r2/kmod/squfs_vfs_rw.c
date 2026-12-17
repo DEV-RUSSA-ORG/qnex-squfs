@@ -569,6 +569,7 @@ static int squfs_write_quantum(struct super_block *sb, __u64 offset,
 			return -EIO;
 		lock_buffer(bh);
 		memcpy(bh->b_data + within, data + copied, chunk);
+		set_buffer_uptodate(bh);
 		mark_buffer_dirty(bh);
 		unlock_buffer(bh);
 		sync_dirty_buffer(bh);
@@ -629,6 +630,7 @@ static int squfs_write_range(struct super_block *sb, __u64 offset,
 			return -EIO;
 		lock_buffer(bh);
 		memcpy(bh->b_data + within, data + copied, chunk);
+		set_buffer_uptodate(bh);
 		mark_buffer_dirty(bh);
 		unlock_buffer(bh);
 		sync_dirty_buffer(bh);
