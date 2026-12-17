@@ -208,7 +208,9 @@ ln "$MNT/alpha/file_a1" "$MNT/beta/hard_a1" || fail "hardlink"
 rm "$MNT/beta/file_a3" 2>/dev/null && fail "rm of moved file_a3 should be ENOENT" || :
 # canonical refusals
 if mv "$MNT/alpha" "$MNT/alpha/x" 2>/dev/null; then fail "rename dir into own subtree accepted"; fi
-if mv "$MNT/beta/file_b1" "$MNT/alpha" 2>/dev/null; then fail "rename onto a directory accepted"; fi
+# NB: "rename onto a directory -> EINVAL" is covered by tests/test_vfs_rw_rename
+# (kernel path); busybox mv routes `mv file dir` INTO the directory, so it
+# cannot express the syscall case here.
 if mv "$MNT/nonexistent" "$MNT/x" 2>/dev/null; then fail "rename of missing name accepted"; fi
 if mkdir "$MNT/alpha/file_a1/child" 2>/dev/null; then fail "mkdir through a file accepted"; fi
 if echo x > "$MNT/alpha" 2>/dev/null; then fail "create over a directory accepted"; fi
