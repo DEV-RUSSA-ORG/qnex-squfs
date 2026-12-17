@@ -130,7 +130,7 @@ dd if=/dev/vda of=/tmp/marker.bin bs=512 count=1 2>/dev/null
 if [ "$(head -c 13 /tmp/marker.bin)" = "$MARKER" ]; then
     echo "=== PHASE 2: post-reset verification ==="
 
-    dd if=/dev/vda of=/tmp/post.img bs=1M skip=8 count=32 2>/dev/null || fail "extract image from vda"
+    dd if=/dev/vda of=/tmp/post.img bs=1M skip=8 count=56 2>/dev/null || fail "extract image from vda"
     /squfs verify /tmp/post.img --json | tee /tmp/verify2.json | grep -q '"ok": true' \
         || fail "user-space verify of the post-reset image"
     echo "ok: PHASE2 user-space verify of the post-reset image"
@@ -172,7 +172,7 @@ fi
 
 echo "=== PHASE 1: build image, mount squfs_rw, exercise the write path ==="
 gen_src_tree
-/squfs mkimg /tmp/rw.img --size 32MiB --label rw-vm01 || fail "mkimg"
+/squfs mkimg /tmp/rw.img --size 56MiB --label rw-vm01 || fail "mkimg"
 dd if=/tmp/rw.img of=/dev/vda bs=1M seek=8 conv=notrunc 2>/dev/null || fail "persist image to vda"
 sync
 
@@ -263,7 +263,7 @@ losetup -d /dev/loop3
 echo "ok: corrupted directory quantum rejected at mount (-EIO)"
 
 # --- degraded: torn primary superblock (2 bits in the [0..160) body) -> backup fallback, RO ---
-dd if=/dev/vda of=/tmp/degr.img bs=1M skip=8 count=32 2>/dev/null || fail "copy image for degraded test"
+dd if=/dev/vda of=/tmp/degr.img bs=1M skip=8 count=56 2>/dev/null || fail "copy image for degraded test"
 b1=$(od -An -tx1 -j100 -N1 /tmp/degr.img | tr -d ' \n')
 b2=$(( (0x$b1 ^ 0x03) & 0xff ))
 printf "$(printf '\\x%02x' "$b2")" | dd of=/tmp/degr.img bs=1 seek=100 conv=notrunc 2>/dev/null
