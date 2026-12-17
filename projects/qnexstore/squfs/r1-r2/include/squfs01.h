@@ -44,6 +44,17 @@ constexpr uint32_t WAL_ST_APPLIED   = 3;
 constexpr uint32_t WAL_TYPE_DATA = 0; // payload = one 64 KiB data extent image (legacy)
 constexpr uint32_t WAL_TYPE_META = 1; // payload = up to 8 metadata quantum images;
                                       // quanta[i].offset_in_extent = absolute target quantum index
+// Increment 06 (ADR-116): snapshot manifest quantum image; payload = 1 quantum,
+// quanta[0].offset_in_extent = absolute target quantum index of the manifest.
+// Replay applies it exactly like META (image to absolute target).
+constexpr uint32_t WAL_TYPE_SNAPSHOT = 2;
+
+// Increment 06 (ADR-116): snapshot anchor double-buffer. Quanta 1 and 2 of the
+// primary superblock extent (offsets 8 KiB / 16 KiB) were never used (the SB
+// occupies 2048 bytes of quantum 0); they now hold alternate SnapAnchorV1
+// images (head pointer of the newest-first snapshot chain, A/B torn-write safe).
+constexpr uint64_t SQUFS_SNAP_ANCHOR_A = 1 * SQUFS_QUANTUM_BYTES;
+constexpr uint64_t SQUFS_SNAP_ANCHOR_B = 2 * SQUFS_QUANTUM_BYTES;
 
 // Metadata layout descriptor, embedded into SuperblockV1.reserved_geom (offset 116, inside
 // the checksummed region [0..160)). Zero-filled by pre-rev1 images => meta_rev == 0.

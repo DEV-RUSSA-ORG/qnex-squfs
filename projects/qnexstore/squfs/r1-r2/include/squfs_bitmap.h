@@ -23,6 +23,10 @@ public:
     int export_quantum(uint32_t qidx, uint8_t out[SQUFS_QUANTUM_BYTES]) const;
 
     int alloc(uint64_t& idx); // first-fit; -ENOSPC when capacity exhausted
+    // Allocate a specific run [start, start+count) of currently free extents
+    // (marks their quanta dirty). -EINVAL/-ENOSPC when unavailable. Used by
+    // the snapshot layer, whose payload run must be contiguous (ADR-116).
+    int alloc_run(uint64_t start, uint64_t count);
     void free(uint64_t idx);
     bool get(uint64_t idx) const;
     bool has_free() const;

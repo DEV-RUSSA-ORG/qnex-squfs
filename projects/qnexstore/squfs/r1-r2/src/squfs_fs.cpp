@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "squfs_fs.h"
 #include "squfs_meta.h"
+#include "squfs_cas.h"
+#include "squfs_crypto.h"
 #include <cerrno>
 #include <ctime>
 #include <cstring>
@@ -13,18 +15,7 @@ static uint64_t now_seconds() { return static_cast<uint64_t>(::time(nullptr)); }
 
 Fs::Fs(Image& img, WalEngine& wal) : img_(img), wal_(wal) {}
 
-int Fs::mount() {
-    const SuperblockV1& sb = img_.info().sb;
-    if (sb.meta.meta_rev != SQUFS_META_REV1) return -EINVAL;
-    layout_ = sb.meta;
-    data_off_ = sb.data_offset;
-    ext_capacity_ = sb.extent_count;
-
-    if (img_.writable()) {
-        ReplayStats st{};
-        if (wal_.replay(&st) != 0) return -EIO;
-    }
-
+int Fs::load_meta() {
     if (bm_.reset(ext_capacity_, layout_.bitmap_quanta) != 0) return -EINVAL;
     for (uint32_t q = 0; q < layout_.bitmap_quanta; ++q) {
         uint8_t image[SQUFS_QUANTUM_BYTES];
@@ -42,6 +33,22 @@ int Fs::mount() {
             return -EIO;
         if (itab_.import_quantum(q, image) != 0) return -EIO;
     }
+    return 0;
+}
+
+int Fs::mount() {
+    const SuperblockV1& sb = img_.info().sb;
+    if (sb.meta.meta_rev != SQUFS_META_REV1) return -EINVAL;
+    layout_ = sb.meta;
+    data_off_ = sb.data_offset;
+    ext_capacity_ = sb.extent_count;
+
+    if (img_.writable()) {
+        ReplayStats st{};
+        if (wal_.replay(&st) != 0) return -EIO;
+    }
+
+    if (load_meta() != 0) return -EIO;
 
     const InodeV1* root = itab_.get(SQUFS_INO_ROOT);
     if (!root || root->state != 1 || (root->mode & S_IFMT) != S_IFDIR ||
@@ -133,7 +140,10 @@ int Fs::resolve(const std::string& path, Resolved& out, bool want_leaf) {
 }
 
 int Fs::ensure_growth(const Dir& dir, uint32_t entry_bytes) {
-    if (!dir.can_insert(entry_bytes)) return -ENOSPC;
+    // Precise first-fit check: free_bytes() >= entry_bytes is NOT sufficient
+    // (fragmentation across quanta), and a post-mutation failure would leave
+    // the operation half-applied (orphaned inode with no directory entry).
+    if (!dir.can_fit(entry_bytes)) return -ENOSPC;
     if (dir.would_allocate(entry_bytes) && !bm_.has_free()) return -ENOSPC;
     return 0;
 }
@@ -321,6 +331,12 @@ int Fs::rename(const std::string& src, const std::string& dst) {
     }
     if (!valid_leaf_name(rd.leaf)) return -EINVAL;
     if (rs.parent == rd.parent && rs.leaf == rd.leaf) return 0; // rename to itself: no-op
+    // A directory must not be moved into itself or one of its descendants
+    // (that would cut a cycle out of the reachable tree); hard links to
+    // directories are impossible in rev1, so the source inode is unique.
+    if ((itab_.get(rs.ino)->mode & S_IFMT) == S_IFDIR && dst.size() > src.size() &&
+        dst.compare(0, src.size(), src) == 0 && dst[src.size()] == '/')
+        return -EINVAL;
 
     Dir* src_dir = nullptr;
     Dir* dst_dir = nullptr;
@@ -329,9 +345,11 @@ int Fs::rename(const std::string& src, const std::string& dst) {
 
     uint32_t entry_bytes = dir_entry_total_bytes(static_cast<uint16_t>(rd.leaf.size()));
     if (rs.parent == rd.parent) {
-        // One directory: the removed source entry frees at least as much space as
-        // same-name entries occupy; a shorter/longer replacement is bounded by the
-        // full quantum set, so growth is impossible after the removal.
+        // One directory: the removal of the source entry returns its bytes,
+        // but a longer replacement may still not fit anywhere. Fail before
+        // any mutation (the rev1 op invariant: no failure points after
+        // mutations begin) via a precise first-fit simulation.
+        if (!src_dir->would_fit_after_remove(rs.leaf, entry_bytes)) return -ENOSPC;
     } else {
         if (ensure_growth(*dst_dir, entry_bytes) != 0) return -ENOSPC;
     }
@@ -417,6 +435,410 @@ int Fs::stat(const std::string& path, InodeV1& out) {
     if (!inode || inode->state != 1) return -ENOENT;
     out = *inode;
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Increment 06 (ADR-116): snapshots, rollback, recovery
+// ---------------------------------------------------------------------------
+
+int Fs::erase_wal_slots() {
+    // Rollback tail: the restored metadata is fully applied; the remaining
+    // journal only holds post-epoch history, which must never replay again.
+    // The whole region is zeroed (headers + payload quanta) so a repeated
+    // rollback is byte-for-byte idempotent against the image.
+    uint8_t zero[SQUFS_QUANTUM_BYTES]{};
+    for (uint32_t q = 0; q < SQUFS_WAL_QUANTA; ++q)
+        if (img_.write_at(SQUFS_WAL_OFFSET + static_cast<uint64_t>(q) * SQUFS_QUANTUM_BYTES,
+                          zero, sizeof(zero)) != 0)
+            return -EIO;
+    return img_.sync() != 0 ? -EIO : 0;
+}
+
+int Fs::free_run(uint32_t extent0, uint32_t count) {
+    // Snapshot payload runs carry non-zero quantum images. rev1 directories
+    // format their extents lazily and rely on recycled extents being all-zero
+    // (Dir::load treats any non-zero quantum as a sealed one), so a freed run
+    // is zeroed through the WAL before its extents return to the bitmap.
+    static const uint8_t zero[SQUFS_EXTENT_BYTES]{};
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint64_t e = static_cast<uint64_t>(extent0) + i;
+        if (e < ext_capacity_ && bm_.get(e)) {
+            if (wal_.write_extent(data_off_ + e * SQUFS_EXTENT_BYTES, zero, 0xff) != 0)
+                return -EIO;
+        }
+    }
+    bool any = false;
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint64_t e = static_cast<uint64_t>(extent0) + i;
+        if (e < ext_capacity_ && bm_.get(e)) {
+            bm_.free(e);
+            any = true;
+        }
+    }
+    if (any) return commit();
+    return 0;
+}
+
+// CAS pin/unpin of a manifest payload: the payload images are immutable, so
+// the addresses are re-derived from the payload (put() is a dedup hit with a
+// byte-exact re-verification) and then pinned/unpinned (ADR-113).
+static int snap_cas_touch(CasStore& cas, Image& img, const SnapManifestV1& man,
+                          bool unpin) {
+    const uint32_t P = man.payload_quanta;
+    std::vector<CasAddr> addrs;
+    addrs.reserve(P);
+    std::vector<uint8_t> image(SQUFS_QUANTUM_BYTES);
+    const SuperblockV1& sb = img.info().sb;
+    for (uint32_t i = 0; i < P; ++i) {
+        if (img.read_at(snap_payload_abs(sb.data_offset, man.payload_extent0, i),
+                        image.data(), SQUFS_QUANTUM_BYTES) != 0)
+            return -EIO;
+        CasAddr a{};
+        if (!cas.put(image.data(), SQUFS_QUANTUM_BYTES, a)) return -EIO;
+        addrs.push_back(a);
+    }
+    if (unpin) {
+        if (!cas.snapshot_unpin(addrs)) return -EIO;
+    } else {
+        if (!cas.snapshot_pin(addrs)) return -EIO;
+    }
+    return 0;
+}
+
+int Fs::snapshot_create(const std::string& name, CasStore* cas) {
+    if (!img_.writable()) return -EROFS;
+    if (!mounted_) return -EINVAL;
+    if (name.empty() || name.size() > SQUFS_SNAP_MAX_NAME ||
+        name.find('\0') != std::string::npos)
+        return -EINVAL;
+
+    SnapAnchorV1 anchor{};
+    if (snap_anchor_load(img_, anchor) != 0)return -EIO;
+    std::vector<SnapRef> chain;
+    {
+        const int crc = snap_chain_list(img_, anchor, chain);
+        if (crc != 0)return -EIO;
+    }
+    for (const SnapRef& r : chain)
+        if (r.name == name) return -EEXIST;
+
+    if (commit() != 0)return -EIO; // flush any pending dirty quanta first
+
+    const uint32_t K = layout_.bitmap_quanta;
+    const uint32_t T = layout_.inode_quanta;
+
+    // Count the written directory quanta (unwritten lazy quanta stay all-zero
+    // on disk and decode as empty at restore time, so they are not copied).
+    uint32_t D = 0;
+    for (uint32_t ino = 1; ino < itab_.count(); ++ino) {
+        const InodeV1* inode = itab_.get(ino);
+        if (!inode || inode->state != 1 || (inode->mode & S_IFMT) != S_IFDIR) continue;
+        Dir* dir = nullptr;
+        if (get_dir(ino, dir) != 0)return -EIO;
+        uint32_t cnt = 0;
+        for (uint32_t q = 0; q < dir->quantum_count(); ++q)
+            if (!dir->quantum_is_unwritten(q)) ++cnt;
+        D += cnt;
+    }
+    if (D > SQUFS_SNAP_MAX_DIR_QUANTA) return -ENOSPC;
+
+    const uint32_t P = K + T + D;
+    const uint32_t run_extents = (P + 1 + SQUFS_QUANTA_PER_EXT - 1) / SQUFS_QUANTA_PER_EXT;
+
+    // The payload run must be contiguous: the manifest addresses it as
+    // (extent0, count). Find the first free window of run_extents.
+    std::vector<uint32_t> run;
+    {
+        uint64_t window = 0;
+        while (window + run_extents <= ext_capacity_) {
+            bool fits = true;
+            for (uint64_t k = 0; k < run_extents; ++k) {
+                if (bm_.get(window + k)) {
+                    window += k + 1;
+                    fits = false;
+                    break;
+                }
+            }
+            if (fits) break;
+        }
+        if (window + run_extents > ext_capacity_) return -ENOSPC;
+    if (bm_.alloc_run(window, run_extents) != 0) return -ENOSPC;
+        for (uint64_t k = 0; k < run_extents; ++k)
+            run.push_back(static_cast<uint32_t>(window + k));
+    }
+
+    // Capture the bitmap AFTER the run allocation: the snapshot's allocation
+    // state must keep its own payload run allocated — a rollback restores
+    // exactly this image, and the payload has to survive it (self-reference
+    // is the consistency invariant, not a leak).
+    std::vector<std::array<uint8_t, SQUFS_QUANTUM_BYTES>> images(P + 1);
+    for (uint32_t q = 0; q < K; ++q)
+        if (bm_.export_quantum(q, images[q].data()) != 0)return -EIO;
+
+    for (uint32_t q = 0; q < T; ++q)
+        if (itab_.export_quantum(q, images[K + q].data()) != 0)return -EIO;
+
+    std::vector<SnapDirEntV1> ents(D);
+    uint32_t idx = K + T;
+    const uint64_t data_base_q = data_off_ / SQUFS_QUANTUM_BYTES;
+    for (uint32_t ino = 1; ino < itab_.count(); ++ino) {
+        const InodeV1* inode = itab_.get(ino);
+        if (!inode || inode->state != 1 || (inode->mode & S_IFMT) != S_IFDIR) continue;
+        Dir* dir = nullptr;
+    if (get_dir(ino, dir) != 0)return -EIO;
+        const std::vector<uint32_t>& dext = dir->extents();
+        for (uint32_t q = 0; q < dir->quantum_count(); ++q) {
+            if (dir->quantum_is_unwritten(q)) continue;
+            if (dir->export_quantum(q, images[idx].data()) != 0)return -EIO;
+            ents[idx - K - T].target_qidx = static_cast<uint32_t>(data_base_q) +
+                dext[q / SQUFS_QUANTA_PER_EXT] * SQUFS_QUANTA_PER_EXT +
+                (q % SQUFS_QUANTA_PER_EXT);
+            ents[idx - K - T].ino = ino;
+            ++idx;
+        }
+    }
+
+    // Persist the payload-extent allocation (bitmap META txn), then the payload
+    // extents themselves (DATA txns, each already carrying quantum checksums).
+    // Payload occupies ceil(P/8) extents of the run; the manifest quantum
+    // shares the last payload extent or sits at quantum 0 of the next one.
+    if (commit() != 0)return -EIO;
+    const uint32_t payload_extents = (P + SQUFS_QUANTA_PER_EXT - 1) / SQUFS_QUANTA_PER_EXT;
+    for (uint32_t e = 0; e < payload_extents; ++e) {
+        uint8_t merged[SQUFS_EXTENT_BYTES]{};
+        uint32_t mask = 0;
+        for (uint32_t q = 0; q < SQUFS_QUANTA_PER_EXT; ++q) {
+            const uint32_t lin = e * SQUFS_QUANTA_PER_EXT + q;
+            if (lin >= P) break;
+            std::memcpy(merged + q * SQUFS_QUANTUM_BYTES, images[lin].data(),
+                        SQUFS_QUANTUM_BYTES);
+            mask |= 1u << q;
+        }
+    if (wal_.write_extent(data_off_ + static_cast<uint64_t>(run[e]) * SQUFS_EXTENT_BYTES,
+                              merged, mask) != 0)
+           return -EIO;
+    }
+
+    // Manifest quantum (last linear quantum of the run) + WAL_TYPE_SNAPSHOT
+    // journal + anchor cell update: the snapshot becomes visible only with the
+    // anchor store, so a crash leaves it either fully absent or fully present.
+    SnapManifestV1 man{};
+    std::memcpy(man.magic, SQUFS_SNAP_MANIFEST_MAGIC, 8);
+    man.version = SQUFS_SNAP_VERSION;
+    man.name_len = static_cast<uint32_t>(name.size());
+    std::memcpy(man.name, name.data(), name.size());
+    man.created_unix = now_seconds();
+    man.wal_epoch = wal_.next_seq() - 1;
+    man.bm_quanta = K;
+    man.in_quanta = T;
+    man.dir_quanta = D;
+    man.payload_extent0 = run[0];
+    man.payload_extents = run_extents;
+    if (anchor.head_qidx != SQUFS_SNAP_NONE) {
+        man.prev_qidx = anchor.head_qidx;
+        man.prev_valid = 1;
+    }
+    man.payload_quanta = P;
+    std::memcpy(images[P].data(), &man, sizeof(man));
+    if (D > 0)
+        std::memcpy(images[P].data() + sizeof(SnapManifestV1), ents.data(),
+                    static_cast<size_t>(D) * sizeof(SnapDirEntV1));
+    snap_seal_manifest_image(images[P].data());
+    if (wal_.write_snapshot_q(snap_payload_abs(data_off_, run[0], P),
+                              images[P].data()) != 0)
+       return -EIO;
+
+    SnapAnchorV1 next = anchor;
+    next.seq += 1;
+    next.head_qidx = static_cast<uint32_t>(data_base_q) +
+                     run[0] * SQUFS_QUANTA_PER_EXT + P;
+    next.snap_count += 1;
+    next.volume_epoch = wal_.next_seq() - 1;
+    if (snap_anchor_store(img_, anchor, next) != 0)return -EIO;
+
+    if (cas && snap_cas_touch(*cas, img_, man, false) != 0)return -EIO;
+    return 0;
+}
+
+int Fs::snapshot_rm(const std::string& name, CasStore* cas) {
+    if (!img_.writable()) return -EROFS;
+    if (!mounted_) return -EINVAL;
+
+    SnapAnchorV1 anchor{};
+    if (snap_anchor_load(img_, anchor) != 0) return -EIO;
+    SnapRef ref;
+    bool pred_is_anchor = true;
+    uint32_t pred_qidx = SQUFS_SNAP_NONE;
+    int rc = snap_chain_find(img_, anchor, name, ref, &pred_is_anchor, &pred_qidx);
+    if (rc != 0) return rc;
+
+    std::vector<uint8_t> image;
+    if (snap_manifest_load(img_, ref.qidx, image) != 0) return -EIO;
+    const SnapManifestV1* man = snap_manifest_ptr(image);
+
+    if (cas && snap_cas_touch(*cas, img_, *man, true) != 0) return -EIO;
+
+    // Unlink from the chain: rewrite the predecessor cell (the anchor itself
+    // or the previous manifest, journaled as WAL_TYPE_SNAPSHOT) before freeing
+    // extents — a crash in between leaks extents but never resurrects the
+    // snapshot and never corrupts the chain.
+    if (pred_is_anchor) {
+        SnapAnchorV1 next = anchor;
+        next.seq += 1;
+        next.head_qidx = man->prev_valid ? man->prev_qidx : SQUFS_SNAP_NONE;
+        next.snap_count = next.snap_count > 0 ? next.snap_count - 1 : 0;
+        next.volume_epoch = wal_.next_seq() - 1;
+        if (snap_anchor_store(img_, anchor, next) != 0) return -EIO;
+    } else {
+        std::vector<uint8_t> pimage;
+        if (snap_manifest_load(img_, pred_qidx, pimage) != 0) return -EIO;
+        SnapManifestV1* pm = reinterpret_cast<SnapManifestV1*>(pimage.data());
+        pm->prev_qidx = man->prev_qidx;
+        pm->prev_valid = man->prev_valid;
+        snap_seal_manifest_image(pimage.data());
+        if (wal_.write_snapshot_q(static_cast<uint64_t>(pred_qidx) * SQUFS_QUANTUM_BYTES,
+                                  pimage.data()) != 0)
+            return -EIO;
+        SnapAnchorV1 next = anchor;
+        next.seq += 1;
+        next.snap_count = next.snap_count > 0 ? next.snap_count - 1 : 0;
+        next.volume_epoch = wal_.next_seq() - 1;
+        if (snap_anchor_store(img_, anchor, next) != 0) return -EIO;
+    }
+    return free_run(man->payload_extent0, man->payload_extents);
+}
+
+int Fs::snapshot_list(std::vector<SnapInfo>& out) const {
+    out.clear();
+    SnapAnchorV1 anchor{};
+    if (snap_anchor_load(img_, anchor) != 0) return -EIO;
+    std::vector<SnapRef> chain;
+    if (snap_chain_list(img_, anchor, chain) != 0) return -EIO;
+    for (const SnapRef& r : chain) {
+        SnapInfo info;
+        info.name = r.name;
+        info.created_unix = r.created_unix;
+        info.wal_epoch = r.wal_epoch;
+        info.extent = r.qidx;
+        out.push_back(std::move(info));
+    }
+    return 0;
+}
+
+int Fs::snapshot_rollback(const std::string& name, CasStore* cas) {
+    if (!img_.writable()) return -EROFS;
+    if (!mounted_) return -EINVAL;
+
+    SnapAnchorV1 anchor{};
+    if (snap_anchor_load(img_, anchor) != 0) return -EIO;
+    std::vector<SnapRef> chain;
+    if (snap_chain_list(img_, anchor, chain) != 0) return -EIO;
+    size_t target_pos = chain.size();
+    for (size_t i = 0; i < chain.size(); ++i) {
+        if (chain[i].name == name) {
+            target_pos = i;
+            break;
+        }
+    }
+    if (target_pos == chain.size()) return -ENOENT;
+    const SnapRef& target = chain[target_pos];
+
+    std::vector<uint8_t> image;
+    if (snap_manifest_load(img_, target.qidx, image) != 0) return -EIO;
+    const SnapManifestV1* man = snap_manifest_ptr(image);
+    const uint32_t K = man->bm_quanta, T = man->in_quanta, D = man->dir_quanta;
+    const uint32_t P = K + T + D;
+
+    // Load + validate the payload images, then restore them to their live
+    // targets in WAL_TYPE_META batches (<= 8 quanta per transaction): a crash
+    // mid-rollback is completed by replay, never left half-applied.
+    std::vector<std::array<uint8_t, SQUFS_QUANTUM_BYTES>> payload(P);
+    for (uint32_t i = 0; i < P; ++i) {
+        if (img_.read_at(snap_payload_abs(data_off_, man->payload_extent0, i),
+                         payload[i].data(), SQUFS_QUANTUM_BYTES) != 0)
+            return -EIO;
+    }
+    const SnapDirEntV1* entries = reinterpret_cast<const SnapDirEntV1*>(
+        image.data() + sizeof(SnapManifestV1));
+    for (uint32_t q = 0; q < K; ++q) {
+        BitmapQuantumV1 bmq{};
+        std::memcpy(&bmq, payload[q].data(), sizeof(bmq));
+        if (!validate_bitmap_quantum(bmq) || bmq.quantum_index != q) return -EIO;
+    }
+    for (uint32_t q = 0; q < T; ++q) {
+        const InodeV1* recs = reinterpret_cast<const InodeV1*>(payload[K + q].data());
+        for (uint32_t s = 0; s < SQUFS_INODES_PER_QUANT; ++s)
+            if (!validate_inode(recs[s])) return -EIO;
+    }
+    for (uint32_t j = 0; j < D; ++j) {
+        DirQuantumV1 dqm{};
+        std::memcpy(&dqm, payload[K + T + j].data(), sizeof(dqm));
+    if (!validate_dir_quantum(dqm) || dqm.ino != entries[j].ino) return -EIO;
+    }
+
+    // Crash-safe restore order (ADR-116): the bitmap area is restored LAST.
+    // Every intermediate state is then consistent — the current bitmap is a
+    // superset of every extent the snapshot's inode table / directories
+    // reference (nothing referenced was freed since the snapshot), so any mix
+    // of "snapshot inode/dir quanta + not-yet-restored bitmap quanta" passes
+    // the cross-reference checks, and a crash mid-rollback is completed by
+    // replay into a valid fs (never a hybrid). The chain cut and the payload
+    // frees of the newer snapshots go first: after the anchor store, the
+    // truncated snapshots are unreachable, and freeing their runs before the
+    // bitmap restore keeps the restored snapshot bitmap free of stale bits.
+    if (target_pos > 0) {
+        SnapAnchorV1 next = anchor;
+        next.seq += 1;
+        next.head_qidx = target.qidx;
+        next.snap_count = static_cast<uint32_t>(chain.size() - target_pos);
+        next.volume_epoch = wal_.next_seq() - 1;
+    if (snap_anchor_store(img_, anchor, next) != 0) return -EIO;
+        for (size_t i = 0; i < target_pos; ++i) {
+            std::vector<uint8_t> newer;
+    if (snap_manifest_load(img_, chain[i].qidx, newer) != 0) return -EIO;
+            const SnapManifestV1* nm = snap_manifest_ptr(newer);
+            if (cas && snap_cas_touch(*cas, img_, *nm, true) != 0) return -EIO;
+            if (free_run(nm->payload_extent0, nm->payload_extents) != 0) return -EIO;
+        }
+    }
+
+    std::vector<MetaTarget> batch;
+    auto flush_batch = [&]() -> int {
+        if (batch.empty()) return 0;
+        const int rc = wal_.write_meta(batch.data(), static_cast<uint32_t>(batch.size()));
+        batch.clear();
+        return rc;
+    };
+    const uint64_t bm_base = meta_bitmap_base();
+    const uint64_t in_base = meta_inode_base(layout_);
+    // Inode table and directory quanta first, bitmap area strictly last.
+    // Payload layout: [0,K) bitmap, [K,K+T) inode table, [K+T,P) dir images.
+    for (uint32_t pass = 0; pass < 3; ++pass) {
+        // pass 0: inode table images (payload [K, K+T)); pass 1: dir images
+        // (payload [K+T, P)); pass 2: bitmap images (payload [0, K)).
+        const uint32_t count = pass == 0 ? T : (pass == 1 ? D : K);
+        for (uint32_t i = 0; i < count; ++i) {
+            const uint32_t pidx = pass == 0 ? K + i : (pass == 1 ? K + T + i : i);
+            uint64_t target_off;
+            if (pass == 0) {
+                target_off = in_base + static_cast<uint64_t>(i) * SQUFS_QUANTUM_BYTES;
+            } else if (pass == 1) {
+                target_off = static_cast<uint64_t>(entries[i].target_qidx) *
+                             SQUFS_QUANTUM_BYTES;
+            } else {
+                target_off = bm_base + static_cast<uint64_t>(i) * SQUFS_QUANTUM_BYTES;
+            }
+            batch.push_back({target_off, payload[pidx].data()});
+            if (batch.size() == SQUFS_QUANTA_PER_EXT)
+                if (flush_batch() != 0) return -EIO;
+        }
+        if (flush_batch() != 0) return -EIO;
+    }
+
+    // The on-disk metadata is the snapshot's; refresh the in-memory view.
+    dirs_.clear();
+    if (load_meta() != 0) return -EIO;
+    return erase_wal_slots();
 }
 
 int Fs::check() const {
