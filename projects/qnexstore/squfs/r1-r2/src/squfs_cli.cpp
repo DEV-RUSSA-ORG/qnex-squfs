@@ -29,12 +29,13 @@
 using namespace squfs;
 
 static void usage(std::ostream& os) {
-    os << "squfs (SQUFS01 Increment R1-R2-04, synthetic regular-file images only)\n"
+    os << "squfs (SQUFS01 Increment R1-R2-06, synthetic regular-file images only)\n"
        << "Usage:\n"
        << "  squfs mkimg <image> --size <bytes|KiB|MiB|GiB> [--label <text>] [--inodes <N>]\n"
        << "  squfs kvolinit <blkdev> --size <bytes|KiB|MiB|GiB> [--label <text>]   (disposable VM via /dev/qnex)\n"
        << "  squfs write <image|blkdev> --offset <bytes> --file <input> [--len <8192|65536>] [--crash-at <1..8>] [--via-qnex]\n"
        << "  squfs read <image|blkdev> --offset <bytes> [--len <bytes>] [--out <file>] [--via-qnex]\n"
+       << "  squfs read <image> --snap <name> <path> [--offset <bytes>] [--len <bytes>] [--out <file>]\n"
        << "  squfs sync <image|blkdev> [--via-qnex]\n"
        << "  squfs verify <image|blkdev> [--json] [--via-qnex]\n"
        << "  squfs create <image> <path> [--mode <octal>]   (namespace, metadata rev1)\n"
@@ -43,8 +44,12 @@ static void usage(std::ostream& os) {
        << "  squfs unlink <image> <path>\n"
        << "  squfs rename <image> <src> <dst>\n"
        << "  squfs truncate <image> <path> --size <bytes>\n"
-       << "  squfs ls <image> <dir>\n"
+       << "  squfs ls <image> <dir> [--snap <name>]   (live, or read-only from a snapshot)\n"
        << "  squfs stat <image> <path>\n"
+       << "  squfs snapshot <image> <name>    (create consistency point, ADR-116)\n"
+       << "  squfs snapshot <image>           (list snapshots, newest first)\n"
+       << "  squfs snapshot rm <image> <name> (remove; snapshots never auto-delete)\n"
+       << "  squfs rollback <image> <name>    (restore metadata to the snapshot, idempotent)\n"
        << "  squfs probe [--image <image>] [--system] [--sysfs-root <dir>] [--mountinfo <file>]\n"
        << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n"
        << "  squfs qmem-selftest   (QNEXQMEM GF(2) core: quorum, heal, teleport, snapshot)\n"
@@ -216,8 +221,56 @@ static int cmd_write(int argc, char** argv) {
     return 0;
 }
 
+static int ns_fail(const char* op, int rc); // defined below; used by cmd_read --snap
+
 static int cmd_read(int argc, char** argv) {
     if (argc < 3) { usage(std::cerr); return 64; }
+    // Increment 06 (ADR-116): `read <img> --snap <name> <path>` serves file
+    // bytes from a snapshot's read-only namespace view.
+    for (int i = 2; i < argc; ++i) {
+        if (std::string(argv[i]) == "--snap") {
+            if (i + 2 >= argc) { usage(std::cerr); return 64; }
+            const std::string snap = argv[i + 1];
+            const std::string path = argv[i + 2];
+            uint64_t offset = 0, len = UINT64_MAX;
+            for (int j = 2; j < argc; ++j) {
+                if (std::string(argv[j]) == "--offset" && j + 1 < argc) {
+                    if (!parse_u64(argv[j + 1], offset)) { std::cerr << "read: bad --offset\n"; return 64; }
+                }
+                if (std::string(argv[j]) == "--len" && j + 1 < argc) {
+                    if (!parse_size(argv[j + 1], len)) { std::cerr << "read: bad --len\n"; return 64; }
+                }
+            }
+            const char* out_path = nullptr;
+            for (int j = 2; j + 1 < argc; ++j)
+                if (std::string(argv[j]) == "--out") out_path = argv[j + 1];
+            Image img;
+            std::string err;
+            int rc = img.open_ro(argv[1], err);
+            if (rc != 0) return ns_fail("read", rc);
+            SnapshotView view;
+            rc = view.open(img, snap);
+            if (rc != 0) return ns_fail("read", rc);
+            InodeV1 st{};
+            rc = view.stat(path, st);
+            if (rc != 0) return ns_fail("read", rc);
+            if (offset >= st.size) { std::cerr << "read: offset beyond EOF\n"; return 64; }
+            std::vector<uint8_t> buf(
+                static_cast<size_t>(std::min<uint64_t>(len, st.size - offset)));
+            rc = view.read(path, offset, buf);
+            if (rc != 0) return ns_fail("read", rc);
+            if (out_path) {
+                std::ofstream out(out_path, std::ios::binary);
+                out.write(reinterpret_cast<const char*>(buf.data()),
+                          static_cast<std::streamsize>(buf.size()));
+                if (!out) { std::cerr << "read: cannot write output file\n"; return 1; }
+            } else {
+                std::cout.write(reinterpret_cast<const char*>(buf.data()),
+                                static_cast<std::streamsize>(buf.size()));
+            }
+            return 0;
+        }
+    }
     bool ok = false;
     auto f = parse_flags(argc, argv, 2, ok);
     uint64_t offset = 0, len = SQUFS_QUANTUM_BYTES;
@@ -495,6 +548,27 @@ static int cmd_truncate(int argc, char** argv) {
 
 static int cmd_ls(int argc, char** argv) {
     if (argc < 3) { usage(std::cerr); return 64; }
+    bool ok = false;
+    auto f = parse_flags(argc, argv, 3, ok);
+    if (!ok) { std::cerr << "ls: invalid arguments\n"; return 64; }
+    const std::string snap = f.count("--snap") ? f["--snap"] : "";
+    if (!snap.empty()) {
+        // Increment 06 (ADR-116): read-only namespace view over the snapshot
+        // payload; the image is opened read-only.
+        Image img;
+        std::string err;
+        int rc = img.open_ro(argv[1], err);
+        if (rc != 0) return ns_fail("ls", rc);
+        SnapshotView view;
+        rc = view.open(img, snap);
+        if (rc != 0) return ns_fail("ls", rc);
+        std::vector<DirEntryView> entries;
+        rc = view.ls(argv[2], entries);
+        if (rc != 0) return ns_fail("ls", rc);
+        for (const DirEntryView& e : entries)
+            std::cout << "ino=" << e.ino << " flags=" << e.flags << " name=" << e.name << "\n";
+        return 0;
+    }
     Image img;
     std::unique_ptr<WalEngine> wal;
     std::unique_ptr<Fs> fs;
@@ -505,6 +579,73 @@ static int cmd_ls(int argc, char** argv) {
     if (rc != 0) return ns_fail("ls", rc);
     for (const DirEntryView& e : entries)
         std::cout << "ino=" << e.ino << " flags=" << e.flags << " name=" << e.name << "\n";
+    return 0;
+}
+
+static int snap_create(const char* img_path, const char* name) {
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(img_path, true, img, wal, fs);
+    if (rc != 0) return ns_fail("snapshot", rc);
+    rc = fs->snapshot_create(name);
+    if (rc != 0) return ns_fail("snapshot", rc);
+    std::cout << "snapshot ok: " << name << "\n";
+    return 0;
+}
+
+static int snap_list(const char* img_path) {
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(img_path, false, img, wal, fs);
+    if (rc != 0) return ns_fail("snapshot", rc);
+    std::vector<SnapInfo> list;
+    rc = fs->snapshot_list(list);
+    if (rc != 0) return ns_fail("snapshot", rc);
+    for (const SnapInfo& s : list)
+        std::cout << "name=" << s.name << " created=" << s.created_unix
+                  << " wal_epoch=" << s.wal_epoch << "\n";
+    return 0;
+}
+
+static int cmd_snapshot(int argc, char** argv) {
+    // squfs snapshot <img> <name>    — create a consistency point
+    // squfs snapshot <img> [ls]      — list snapshots, newest first
+    // squfs snapshot rm <img> <name> — remove (snapshots never auto-delete)
+    if (argc < 2) { usage(std::cerr); return 64; }
+    if (std::string(argv[1]) == "rm") {
+        if (argc != 4) { usage(std::cerr); return 64; }
+        Image img;
+        std::unique_ptr<WalEngine> wal;
+        std::unique_ptr<Fs> fs;
+        int rc = ns_open_fs(argv[2], true, img, wal, fs);
+        if (rc != 0) return ns_fail("snapshot rm", rc);
+        rc = fs->snapshot_rm(argv[3]);
+        if (rc != 0) return ns_fail("snapshot rm", rc);
+        std::cout << "snapshot rm ok: " << argv[3] << "\n";
+        return 0;
+    }
+    if (std::string(argv[1]) == "ls") {
+        if (argc != 3) { usage(std::cerr); return 64; }
+        return snap_list(argv[2]);
+    }
+    if (argc == 3) return snap_create(argv[1], argv[2]);
+    if (argc == 2) return snap_list(argv[1]);
+    usage(std::cerr);
+    return 64;
+}
+
+static int cmd_rollback(int argc, char** argv) {
+    if (argc < 3) { usage(std::cerr); return 64; }
+    Image img;
+    std::unique_ptr<WalEngine> wal;
+    std::unique_ptr<Fs> fs;
+    int rc = ns_open_fs(argv[1], true, img, wal, fs);
+    if (rc != 0) return ns_fail("rollback", rc);
+    rc = fs->snapshot_rollback(argv[2]);
+    if (rc != 0) return ns_fail("rollback", rc);
+    std::cout << "rollback ok: " << argv[2] << "\n";
     return 0;
 }
 
@@ -678,6 +819,8 @@ int main(int argc, char** argv) {
     if (cmd == "truncate") return cmd_truncate(argc, argv);
     if (cmd == "ls") return cmd_ls(argc, argv);
     if (cmd == "stat") return cmd_stat(argc, argv);
+    if (cmd == "snapshot") return cmd_snapshot(argc, argv);
+    if (cmd == "rollback") return cmd_rollback(argc, argv);
     if (cmd == "qmem-selftest") return cmd_qmem_selftest(argc, argv);
     if (cmd == "tele-selftest") return cmd_tele_selftest(argc, argv);
     if (cmd == "cas-bench") return cmd_cas_bench(argc, argv);

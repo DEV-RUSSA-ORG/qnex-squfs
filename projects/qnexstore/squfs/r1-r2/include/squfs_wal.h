@@ -44,6 +44,10 @@ public:
     // Increment 04: journal up to 8 metadata quantum images as one WAL transaction
     // (PREPARED -> COMMITTED -> APPLIED); replay applies them idempotently.
     int write_meta(const MetaTarget* targets, uint32_t count);
+    // Increment 06 (ADR-116): journal one snapshot manifest quantum image as a
+    // WAL_TYPE_SNAPSHOT transaction (same commit protocol and replay apply path
+    // as META: image to absolute quantum target).
+    int write_snapshot_q(uint64_t quantum_offset, const uint8_t image[SQUFS_QUANTUM_BYTES]);
     int sync();
     int replay(ReplayStats* stats = nullptr);
     int read_quantum(uint64_t offset, uint8_t out[SQUFS_QUANTUM_BYTES]);
@@ -52,6 +56,7 @@ public:
     uint64_t next_seq() const { return next_seq_; }
 
 private:
+    int write_meta_typed(const MetaTarget* targets, uint32_t count, uint32_t type);
     int ensure_scanned();
     int allocate_txn(uint64_t& seq, uint32_t& slot, uint64_t& hdr_offset);
     int start_txn(WalTxnHeaderV1& hdr, const uint8_t combined[SQUFS_EXTENT_BYTES], uint64_t& hdr_offset);

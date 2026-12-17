@@ -93,6 +93,19 @@ int Bitmap::alloc(uint64_t& idx) {
     return -ENOSPC;
 }
 
+int Bitmap::alloc_run(uint64_t start, uint64_t count) {
+    if (bits_.empty() || count == 0) return -EINVAL;
+    if (start >= capacity_ || count > capacity_ - start) return -ENOSPC;
+    for (uint64_t e = start; e < start + count; ++e)
+        if (get(e)) return -ENOSPC;
+    for (uint64_t e = start; e < start + count; ++e) {
+        bits_[static_cast<size_t>(e >> 3)] |= static_cast<uint8_t>(1u << (e & 7));
+        ++used_;
+        dirty_.insert(static_cast<uint32_t>(e / SQUFS_BM_CAPACITY));
+    }
+    return 0;
+}
+
 void Bitmap::free(uint64_t idx) {
     if (bits_.empty() || idx >= capacity_) return;
     uint8_t& byte = bits_[static_cast<size_t>(idx >> 3)];

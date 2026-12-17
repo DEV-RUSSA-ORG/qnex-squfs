@@ -34,6 +34,10 @@ int WalEngine::start_txn(WalTxnHeaderV1& hdr, const uint8_t combined[SQUFS_EXTEN
     uint32_t slot = 0;
     if (int rc = allocate_txn(seq, slot, hdr_offset); rc != 0) return rc;
     hdr.seq = seq;
+    // The caller sealed the header before the sequence number existed; reseal
+    // so the PREPARED state on disk validates on its own (state/seq are both
+    // inside the CRC/SECDED coverage).
+    seal_wal_header(hdr);
 
     WalTxnHeaderV1 empty_hdr{};
     if (img_.write_at(hdr_offset, &empty_hdr, sizeof(empty_hdr)) != 0) return -EIO;
@@ -136,6 +140,15 @@ int WalEngine::write_extent(uint64_t extent_offset, const uint8_t extent[SQUFS_E
 }
 
 int WalEngine::write_meta(const MetaTarget* targets, uint32_t count) {
+    return write_meta_typed(targets, count, WAL_TYPE_META);
+}
+
+int WalEngine::write_snapshot_q(uint64_t quantum_offset, const uint8_t image[SQUFS_QUANTUM_BYTES]) {
+    MetaTarget t{quantum_offset, image};
+    return write_meta_typed(&t, 1, WAL_TYPE_SNAPSHOT);
+}
+
+int WalEngine::write_meta_typed(const MetaTarget* targets, uint32_t count, uint32_t type) {
     if (!img_.writable() || !targets) return -EPERM;
     if (count == 0 || count > SQUFS_QUANTA_PER_EXT) return -EINVAL;
     const uint64_t floor = SQUFS_META_OFFSET;
@@ -155,7 +168,7 @@ int WalEngine::write_meta(const MetaTarget* targets, uint32_t count) {
     std::memcpy(hdr.magic, SQUFS_WAL_MAGIC, 8);
     hdr.version = SQUFS_VERSION;
     hdr.state = WAL_ST_PREPARED;
-    hdr.type = WAL_TYPE_META;
+    hdr.type = type;
     hdr.extent_offset = 0;
     for (uint32_t i = 0; i < count; ++i) hdr.valid_mask |= 1u << i;
 
@@ -250,9 +263,10 @@ int WalEngine::replay(ReplayStats* stats) {
         streebog256(combined, sizeof(combined), eh);
         if (std::memcmp(eh, hdr.extent_streebog, 32) != 0) return -EIO;
 
-        if (hdr.type == WAL_TYPE_META) {
-            // Increment 04: apply each journaled quantum image to its metadata target
-            // (metadata region quanta or directory quanta in data extents).
+        if (hdr.type == WAL_TYPE_META || hdr.type == WAL_TYPE_SNAPSHOT) {
+            // Increment 04/06: apply each journaled quantum image to its metadata
+            // target (metadata region quanta, directory quanta in data extents, or
+            // a snapshot manifest quantum in a data extent).
             for (uint32_t i = 0; i < SQUFS_QUANTA_PER_EXT; ++i) {
                 if (!(hdr.valid_mask & (1u << i))) continue;
                 uint64_t target = static_cast<uint64_t>(hdr.quanta[i].offset_in_extent) * SQUFS_QUANTUM_BYTES;

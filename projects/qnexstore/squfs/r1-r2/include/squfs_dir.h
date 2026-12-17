@@ -51,6 +51,16 @@ public:
     void clear_dirty() { dirty_.clear(); }
     // Serialize (and seal) any loaded quantum; used by integrity self-checks.
     int export_quantum(uint32_t linear_q, uint8_t out[SQUFS_QUANTUM_BYTES]) const;
+    // Increment 06 (ADR-116): true when the on-disk quantum is still all-zero
+    // (lazily formatted, never sealed) — snapshot copying skips such quanta.
+    bool quantum_is_unwritten(uint32_t linear_q) const;
+    // Rename pre-check (same-directory moves): would an entry of
+    // `new_entry_bytes` fit after removing `name`? Precise first-fit
+    // simulation; rename must fail before mutating if this is false.
+    bool would_fit_after_remove(const std::string& name, uint32_t new_entry_bytes) const;
+    // Precise first-fit: does an entry of `entry_bytes` fit right now
+    // (existing quantum room, or a new extent below the 8-extent cap)?
+    bool can_fit(uint32_t entry_bytes) const;
 
 private:
     int decode_quantum(const uint8_t image[SQUFS_QUANTUM_BYTES], uint32_t linear_q);
@@ -64,6 +74,7 @@ private:
     std::vector<uint32_t> extents_;
     std::vector<uint32_t> quanta_used_;                       // bytes used per quantum
     std::vector<std::vector<DirEntryView>> quanta_entries_;   // entries per quantum
+    std::vector<bool> quanta_unwritten_;                      // all-zero on disk (lazy format)
     std::map<uint32_t, std::array<uint8_t, SQUFS_QUANTUM_BYTES>> dirty_;
 };
 
