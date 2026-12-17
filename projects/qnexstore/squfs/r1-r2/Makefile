@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0
 CXX      ?= g++
-CXXFLAGS ?= -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP
-LDLIBS   := -lgcrypt
+CXXFLAGS ?= -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -pthread
+LDLIBS   := -lgcrypt -pthread
 
 BUILD    := build
 LIB_OBJS := $(BUILD)/squfs_crypto.o $(BUILD)/squfs_image.o $(BUILD)/squfs_wal.o \
-            $(BUILD)/squfs_verify.o $(BUILD)/squfs_probe.o $(BUILD)/qnex_abi.o
+            $(BUILD)/squfs_verify.o $(BUILD)/squfs_probe.o $(BUILD)/qnex_abi.o \
+            $(BUILD)/squfs_net.o $(BUILD)/squfs_scsi.o $(BUILD)/squfs_target_iscsi.o
+BINS     := $(BUILD)/squfs $(BUILD)/squfs-probe $(BUILD)/squfs-verify $(BUILD)/squfs-target
 TESTS    := $(BUILD)/test_streebog $(BUILD)/test_geometry $(BUILD)/test_superblock \
             $(BUILD)/test_wal_crash $(BUILD)/test_corruption $(BUILD)/test_probe \
-            $(BUILD)/test_abi_negotiation $(BUILD)/test_qnex_kernel $(BUILD)/test_wal_vm
+            $(BUILD)/test_abi_negotiation $(BUILD)/test_qnex_kernel $(BUILD)/test_wal_vm \
+            $(BUILD)/test_scsi_engine $(BUILD)/test_iscsi_target
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 .PHONY: all clean test kmod
-all: $(BUILD)/squfs $(BUILD)/squfs-probe $(BUILD)/squfs-verify $(TESTS)
+all: $(BINS) $(TESTS)
 
 -include $(DEPS)
 
@@ -30,6 +33,10 @@ $(BUILD)/squfs-probe: $(BUILD)/squfs
 
 $(BUILD)/squfs-verify: $(BUILD)/squfs
 	ln -sf squfs $@
+
+# ЭТАП 3: iSCSI target daemon (Canon G.1 Front-End gateway) over ScsiEngine.
+$(BUILD)/squfs-target: src/squfs_target_main.cpp $(LIB_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
 
 $(BUILD)/test_%: tests/test_%.cpp $(LIB_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -Ikmod $< $(LIB_OBJS) -o $@ $(LDLIBS)
