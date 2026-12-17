@@ -60,15 +60,15 @@ make -j"$(nproc)" all          # сборка build/squfs, build/squfs-probe, bu
 3) CLI: `create/mkdir/link/unlink/rename/truncate/ls/stat` (exit-код = errno), `mkimg --inodes N`; namespace-команды работают с rev1-образами, kvolinit остаётся rev0 до ЭТАПА 1.B.
 4) Тесты: +5 наборов (bitmap, inode, dir, namespace e2e, WAL-ns crash matrix); изолированный прогон 18/18 PASS.
 
-## 9. НЕ реализовано (явные ограничения после R1–R2-04)
+## 9. Инкремент R1–R2-05 (ЭТАП 1.Б): read-only VFS-модуль ядра `squfs_ro`
+1) `kmod/squfs_vfs_ro.c`: тип ФС `squfs_ro` (block-device, принудительный `SB_RDONLY`): валидация суперблока primary/backup (SECDED-32 + CRC32C + ядерный Стрибог-256, KAT RFC 6986 на каждый mount), полная проверка таблицы inode, eager-проверка корневого каталога; `lookup` по хэшу имени Стрибог-256 + хранимым байтам, `readdir` с ленивым форматированием квантов, чтение через page cache (`read_folio`) по прямым экстентам (≤512 КиБ); `getattr`/`statfs`; `-EIO` на порчу, `-EROFS` на всё изменяющее. WAL на read-only mount не читается (только полностью применённые транзакции). `qnex.c` не тронут (ADR-115).
+2) Ядро испытаний `6.1.176-qnex-vfs` (`CONFIG_DEBUG_INFO=y`, без KASAN — та сборка на интеграторе); ВМ-гарнитура `vm/orchestrate-vfs.sh` (workdir `squfs-auto/work-vfs`): детерминированное дерево (10 файлов, 2 подкаталога, 300 КиБ, hardlink), mount через loop, сверка `find`+`cmp`+манифест Стрибог-256, EROFS/nlink/statfs/ENOENT/ENOTDIR, SysRq-hard-reset и повторный mount, отказ `-EIO` на порченой копии, 0 BUG/Oops/WARNING в dmesg.
+3) Тест-утилиты `tests/test_vfs_{extentmap,hash,statfs}` (только сборка; прогон внутри ВМ).
+
+## 10. НЕ реализовано (явные ограничения после R1–R2-05)
 1. DMA, zero-copy SPSC/MPMC кольца, многопоточный высокопроизводительный QNEXQMEM (`QNEX_FEAT_QMEM_MAP` не заявляется).
-2. VFS/mount и kernel read path, root FS, снапшоты, CAS-дедупликация, торовое представление `T^N_L`, NASM-оптимизации. Метаданные rev1 готовы как on-disk контракт (ЭТАП 1.А), read-only VFS mount — следующий инкремент (1.B).
+2. Записывающий VFS (create/write через mount), root FS, снапшоты, CAS-дедупликация, торовое представление `T^N_L`, NASM-оптимизации. Read-only mount готов (ЭТАП 1.Б); read-write VFS — следующий инкремент (ЭТАП 2).
 3. Кластер `2N+1`, `NM+AB`, PQC-транспорт, телепортация, тиринг LTO/NVMe, LLM-адаптация, GPU/ASIC.
-4. `CONFIG_DEBUG_INFO`/`DEBUG_INFO_BTF` отключены в тестовом ядре ради лимита 4 CPU / 8 ГиБ; `DEBUG_PAGEALLOC` несовместим с KASAN в Kconfig 6.1 (замещён `PAGE_POISONING` + `slub_debug=FZPU` + KASAN). KCSAN и `FAULT_INJECTION` не включались.
-5. Производительность на ramdisk/loop/qcow2 не измерялась и не заявляется (только функциональная проверка под санитайзерами). Production readiness не заявляется.
+4. `DEBUG_INFO_BTF` не включён; в ядре `6.1.176-qnex-vfs` сознательно нет KASAN/UBSAN/lockdep (интеграторский контур инкремента 03). KCSAN и `FAULT_INJECTION` не включались.
+5. Производительность на ramdisk/loop/qcow2 не измерялась и не заявляется (только функциональная проверка). Production readiness не заявляется.
 6. Ограничения rev1: прямые экстенты (файлы/каталоги ≤ 512 КиБ), нет rmdir и записи содержимого файлов через namespace; fsck с полной сверкой ссылок — не реализован (verify проверяет структуру и cross-refs).
-1. DMA, zero-copy SPSC/MPMC кольца, многопоточный высокопроизводительный QNEXQMEM (`QNEX_FEAT_QMEM_MAP` не заявляется).
-2. VFS/mount, каталоги/inode, root FS, снапшоты, CAS-дедупликация, торовое представление `T^N_L`, NASM-оптимизации.
-3. Кластер `2N+1`, `NM+AB`, PQC-транспорт, телепортация, тиринг LTO/NVMe, LLM-адаптация, GPU/ASIC.
-4. `CONFIG_DEBUG_INFO`/`DEBUG_INFO_BTF` отключены в тестовом ядре ради лимита 4 CPU / 8 ГиБ; `DEBUG_PAGEALLOC` несовместим с KASAN в Kconfig 6.1 (замещён `PAGE_POISONING` + `slub_debug=FZPU` + KASAN). KCSAN и `FAULT_INJECTION` не включались.
-5. Производительность на ramdisk/loop/qcow2 не измерялась и не заявляется (только функциональная проверка под санитайзерами). Production readiness не заявляется.
