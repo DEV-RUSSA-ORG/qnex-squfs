@@ -214,6 +214,8 @@ int main() {
         if (pid == 0) {
             Image img;
             if (img.open_rw(p8, err) != 0) std::_Exit(2);
+            // rev1 layout: raw data I/O uses extent 1 (extent 0 holds the root dir quantum).
+            const uint64_t data_off = img.info().sb.data_offset + SQUFS_EXTENT_BYTES;
             WalEngine wal(img);
             wal.set_fault_hook([](FaultPoint fp) {
                 if (fp == FaultPoint::AfterCommitFlush) std::_Exit(1);
@@ -221,7 +223,7 @@ int main() {
             });
             uint8_t q[SQUFS_QUANTUM_BYTES];
             fill_pattern(q, sizeof(q), 111);
-            wal.write_quantum(SQUFS_DATA_OFFSET, q);
+            wal.write_quantum(data_off, q);
             std::_Exit(3);
         }
         CHECK(::waitpid(pid, &status, 0) == pid);
@@ -229,13 +231,14 @@ int main() {
         {
             Image img;
             CHECK(img.open_rw(p8, err) == 0);
+            const uint64_t data_off = img.info().sb.data_offset + SQUFS_EXTENT_BYTES;
             WalEngine wal(img);
             ReplayStats st{};
             CHECK(wal.replay(&st) == 0);
             if (scenario == 0) {
                 CHECK(st.applied_now == 1 && st.invalid_headers == 0);
                 uint8_t q[SQUFS_QUANTUM_BYTES];
-                CHECK(wal.read_quantum(SQUFS_DATA_OFFSET, q) == 0);
+                CHECK(wal.read_quantum(data_off, q) == 0);
                 uint8_t expect[SQUFS_QUANTUM_BYTES];
                 fill_pattern(expect, sizeof(expect), 111);
                 CHECK(std::memcmp(q, expect, sizeof(q)) == 0);
