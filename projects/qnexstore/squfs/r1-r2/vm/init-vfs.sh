@@ -84,6 +84,8 @@ verify_mounted() {
 
     (cd "$MNT" && find . | sort) > /tmp/list.mnt
     (cd /tmp/src && find . | sort) > /tmp/list.src
+    echo "--- list.mnt ($2)"; cat /tmp/list.mnt
+    echo "--- list.src ($2)"; cat /tmp/list.src
     cmp /tmp/list.mnt /tmp/list.src || fail "$2: find listing mismatch"
     echo "ok: $2 find listing identical ($(wc -l < /tmp/list.mnt) entries)"
 
@@ -94,6 +96,8 @@ verify_mounted() {
 
     manifest /tmp/src > /tmp/man.src
     manifest "$MNT" > /tmp/man.mnt
+    echo "--- man.mnt ($2)"; cat /tmp/man.mnt
+    echo "--- man.src ($2)"; cat /tmp/man.src
     cmp /tmp/man.src /tmp/man.mnt || fail "$2: streebog256 manifest mismatch"
     echo "ok: $2 streebog256 manifest identical ($(wc -l < /tmp/man.mnt) files)"
 
