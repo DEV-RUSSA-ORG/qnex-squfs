@@ -2875,7 +2875,8 @@ fail:
 
 /* Fill a not-uptodate cache page with what read_folio would produce, so a
  * partial write never leaves stale recycled-extent bytes around the written
- * range. Caller holds the page lock; takes meta_lock itself. */
+ * range. Caller holds the page lock AND sbi->meta_lock (mutexes are not
+ * recursive; write_begin calls this inside its own critical section). */
 static int squfs_fill_page(struct inode *inode, struct page *page)
 {
 	struct super_block *sb = inode->i_sb;
@@ -2887,7 +2888,6 @@ static int squfs_fill_page(struct inode *inode, struct page *page)
 	void *kaddr;
 	int ret = 0;
 
-	mutex_lock(&sbi->meta_lock);
 	{
 		struct squfs_inode *rec = squfs_itab_get(sbi, inode->i_ino);
 
@@ -2899,7 +2899,6 @@ static int squfs_fill_page(struct inode *inode, struct page *page)
 				ext = le32_to_cpu(rec->extents[pos / SQUFS_EXT_BYTES]);
 		}
 	}
-	mutex_unlock(&sbi->meta_lock);
 	if (ret != 0)
 		return ret;
 
@@ -3019,9 +3018,10 @@ static int squfs_write_end(struct file *file, struct address_space *mapping,
 
 /*
  * Writeback: one dirty page becomes one WAL_TYPE_DATA transaction for its
- * 64K extent (single-quantum valid_mask; the extent image is refreshed from
- * disk first, so concurrent dirty pages of the same extent serialize into
- * successive transactions). Pages whose extent the current inode no longer
+ * 64K extent (single-quantum valid_mask). The extent image is refreshed,
+ * the page merged and the transaction written under ONE meta_lock critical
+ * section, so concurrent writeback of pages in the same extent serializes
+ * and never loses an update. Pages whose extent the current inode no longer
  * owns (truncated away) are skipped — the truncate that freed the extent
  * committed before this writeback could start.
  */
@@ -3061,36 +3061,25 @@ static int squfs_writepage(struct page *page, struct writeback_control *wbc)
 	if (squfs_read_range(sb, sbi->data_offset + (__u64)ext * SQUFS_EXT_BYTES,
 			     extent, SQUFS_EXT_BYTES) != 0)
 		ret = -EIO;
+	if (ret == 0) {
+		kaddr = kmap_local_page(page);
+		memcpy(extent + (__u64)q_in_ext * SQUFS_Q_BYTES + pos % SQUFS_Q_BYTES,
+		       kaddr, PAGE_SIZE);
+		kunmap_local(kaddr);
+		ret = squfs_wal_write_extent(sb,
+				sbi->data_offset + (__u64)ext * SQUFS_EXT_BYTES,
+				extent, 1u << q_in_ext);
+	}
 	mutex_unlock(&sbi->meta_lock);
-	if (ret != 0)
-		goto fail;
-
-	kaddr = kmap_local_page(page);
-	memcpy(extent + (__u64)q_in_ext * SQUFS_Q_BYTES + pos % SQUFS_Q_BYTES,
-	       kaddr, PAGE_SIZE);
-	kunmap_local(kaddr);
-
-	mutex_lock(&sbi->meta_lock);
-	ret = squfs_wal_write_extent(sb,
-			sbi->data_offset + (__u64)ext * SQUFS_EXT_BYTES,
-			extent, 1u << q_in_ext);
-	mutex_unlock(&sbi->meta_lock);
-	if (ret != 0)
-		goto fail;
-
 	kvfree(extent);
+
 	set_page_writeback(page);
 	unlock_page(page);
 	end_page_writeback(page);
-	return 0;
-
-fail:
-	kvfree(extent);
-	set_page_writeback(page);
-	unlock_page(page);
-	end_page_writeback(page);
-	SetPageError(page);
-	mapping_set_error(page->mapping, ret);
+	if (ret != 0) {
+		SetPageError(page);
+		mapping_set_error(page->mapping, ret);
+	}
 	return ret;
 }
 
