@@ -12,7 +12,7 @@ LOCAL_LOG=build/vm-logs-rw
 mkdir -p "$LOCAL_LOG"
 
 echo "=== [1/5] Stage source on ai.lan (no host directory sharing with VM) ==="
-ssh -o BatchMode=yes ai.lan "mkdir -p '$WORK/src'"
+ssh -o BatchMode=yes ai.lan "rm -rf '$WORK/src' && mkdir -p '$WORK/src'"
 tar --exclude=./build --exclude=./kmod/*.o --exclude=./kmod/*.ko --exclude=./kmod/*.mod* \
     --exclude=./kmod/.*.cmd --exclude=./kmod/Module.symvers --exclude=./kmod/modules.order \
     --exclude=./vm/selftest/*.o --exclude=./vm/selftest/*.ko --exclude=./vm/selftest/*.mod* \
