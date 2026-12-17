@@ -262,11 +262,11 @@ fi
 losetup -d /dev/loop3
 echo "ok: corrupted directory quantum rejected at mount (-EIO)"
 
-# --- degraded: torn primary superblock (2 bits) -> backup fallback, RO ---
+# --- degraded: torn primary superblock (2 bits in the [0..160) body) -> backup fallback, RO ---
 dd if=/dev/vda of=/tmp/degr.img bs=1M skip=8 count=32 2>/dev/null || fail "copy image for degraded test"
-b1=$(od -An -tx1 -j200 -N1 /tmp/degr.img | tr -d ' \n')
+b1=$(od -An -tx1 -j100 -N1 /tmp/degr.img | tr -d ' \n')
 b2=$(( (0x$b1 ^ 0x03) & 0xff ))
-printf "$(printf '\\x%02x' "$b2")" | dd of=/tmp/degr.img bs=1 seek=200 conv=notrunc 2>/dev/null
+printf "$(printf '\\x%02x' "$b2")" | dd of=/tmp/degr.img bs=1 seek=100 conv=notrunc 2>/dev/null
 losetup /dev/loop4 /tmp/degr.img || fail "losetup degraded"
 mount -t squfs_rw /dev/loop4 /mnt2 || fail "degraded mount refused (want success, read-only)"
 grep -q " /mnt2 squfs_rw ro" /proc/mounts || fail "degraded mount is not read-only"
