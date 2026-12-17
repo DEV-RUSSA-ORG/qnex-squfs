@@ -34,3 +34,12 @@ podman run --rm --network=none -v "$PWD:/work:Z" -w /work "$IMAGE" bash -c '
     echo "=== TESTS ==="
     ./tests/run-tests.sh
 ' 2>&1 | tee "$LOG_TMP"
+
+# --- TSan contour (ADR-117): data-race detector over multithreaded targets.
+# ON by default; RUN_TSAN=0 disables. A hard failure of this stage fails the gate.
+if [ "${RUN_TSAN:-1}" = "1" ]; then
+    echo "=== TSAN STAGE (ADR-117) ===" | tee -a "$LOG_TMP"
+    ./tests/run-tsan.sh 2>&1 | tee -a "$LOG_TMP"
+else
+    echo "TSAN-SKIP: RUN_TSAN=0 (stage disabled by caller)" | tee -a "$LOG_TMP"
+fi
