@@ -5,6 +5,7 @@
 #include "squfs_verify.h"
 #include "squfs_probe.h"
 #include "qnex_abi.h"
+#include "squfs_qmem.h"
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -30,7 +31,8 @@ static void usage(std::ostream& os) {
        << "  squfs sync <image|blkdev> [--via-qnex]\n"
        << "  squfs verify <image|blkdev> [--json] [--via-qnex]\n"
        << "  squfs probe [--image <image>] [--system] [--sysfs-root <dir>] [--mountinfo <file>]\n"
-       << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n";
+       << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n"
+       << "  squfs qmem-selftest   (QNEXQMEM GF(2) core: quorum, heal, teleport, snapshot)\n";
 }
 
 static bool parse_u64(const std::string& s, uint64_t& out) {
@@ -295,6 +297,56 @@ static int cmd_abi_check(int argc, char** argv) {
     return rc == 0 ? 0 : 1;
 }
 
+static int cmd_qmem_selftest(int argc, char** argv) {
+    (void)argc; (void)argv;
+    namespace qm = squfs::qmem;
+    qm::Qmem q(2);
+    const size_t total = (size_t)q.capacity_lanes() * qm::DUPLET_BYTES;  // 65536
+    std::vector<uint8_t> data(total), back(total, 0);
+    for (size_t i = 0; i < total; ++i) data[i] = (uint8_t)((i * 31 + (i >> 8) * 17 + 7) & 0xff);
+    int slots = q.store(data.data(), data.size(), 0x1);
+    std::cout << "QMEM-STORE slots=" << slots << "\n";
+    int v0 = q.verify();
+    std::cout << "QMEM-VERIFY bad=" << v0 << "\n";
+    q.corrupt(2, 10);
+    q.corrupt(5, 100);
+    q.corrupt(8, 500);
+    q.corrupt_both(777);
+    int v1 = q.verify();
+    std::cout << "QMEM-CORRUPTED bad=" << v1 << "\n";
+    int healed = q.heal();
+    std::cout << "QMEM-HEAL healed=" << healed << "\n";
+    int v2 = q.verify();
+    std::cout << "QMEM-VERIFY-AFTER-HEAL bad=" << v2 << "\n";
+    q.fetch(back.data(), back.size());
+    bool intact = std::memcmp(back.data(), data.data(), total) == 0;
+    std::cout << "QMEM-FETCH " << (intact ? "DATA-INTACT" : "DATA-CORRUPT") << "\n";
+    q.teleport(10, 0x2, 0);
+    std::cout << "QMEM-TELEPORT slot=10 owner=0x" << std::hex << q.owner() << std::dec
+              << " epoch=" << q.epoch() << "\n";
+
+    char tmpl[] = "/tmp/squfs-qmem-selftest-XXXXXX";
+    const char* dtmp = mkdtemp(tmpl);
+    if (!dtmp) { std::cerr << "qmem-selftest: mkdtemp failed\n"; return 1; }
+    std::string snap = std::string(dtmp) + "/q.snp";
+    int src = q.snapshot_save(snap);
+    qm::Qmem r(2);
+    int lrc = r.snapshot_load(snap);
+    std::vector<uint8_t> rback(total, 0);
+    bool s_intact = lrc == 0 && r.verify() == 0 && r.epoch() == q.epoch() && r.owner() == q.owner() &&
+                    r.fetch(rback.data(), rback.size()) == (int)total &&
+                    std::memcmp(rback.data(), data.data(), total) == 0;
+    ::unlink(snap.c_str());
+    ::rmdir(dtmp);
+    std::cout << "QMEM-SNAPSHOT save_rc=" << src << " load_rc=" << lrc << " "
+              << (s_intact ? "SNAPSHOT-INTACT" : "SNAPSHOT-CORRUPT") << "\n";
+
+    bool ok = slots == q.capacity_lanes() && v0 == 0 && v1 == 12 && healed == 4 && v2 == 0 &&
+              intact && q.owner() == 0x2 && src == 0 && s_intact;
+    std::cout << "QMEM-SELFTEST " << (ok ? "PASS" : "FAIL") << "\n";
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     std::string prog = argc > 0 ? argv[0] : "squfs";
     std::string cmd;
@@ -316,6 +368,7 @@ int main(int argc, char** argv) {
     if (cmd == "verify") return cmd_verify(argc, argv);
     if (cmd == "probe") return cmd_probe(argc, argv);
     if (cmd == "abi-check") return cmd_abi_check(argc, argv);
+    if (cmd == "qmem-selftest") return cmd_qmem_selftest(argc, argv);
     if (cmd == "help" || cmd == "--help" || cmd == "-h") { usage(std::cout); return 0; }
     std::cerr << "unknown subcommand: " << cmd << "\n";
     usage(std::cerr);
