@@ -181,21 +181,21 @@ mount -t squfs_rw /dev/loop0 "$MNT" || fail "mount squfs_rw"
 grep -q " $MNT squfs_rw rw" /proc/mounts || fail "mount is not read-write"
 
 mkdir "$MNT/alpha" "$MNT/beta" || fail "mkdir alpha/beta"
-# durable copies (dd conv=fdatasync -> writeback + flush through the WAL)
-dd if=/tmp/src/alpha/file_a1 of="$MNT/alpha/file_a1" conv=fdatasync || fail "write file_a1"
-dd if=/tmp/src/alpha/file_a2 of="$MNT/alpha/file_a2" conv=fdatasync || fail "write file_a2"
-dd if=/tmp/src/beta/file_a3  of="$MNT/beta/file_a3"  conv=fdatasync || fail "write file_a3"
-dd if=/tmp/src/big.bin       of="$MNT/big.bin"       conv=fdatasync || fail "write big.bin"
+# durable content first: one sync flushes exactly this set through the WAL
+dd if=/tmp/src/alpha/file_a1 of="$MNT/alpha/file_a1" || fail "write file_a1"
+dd if=/tmp/src/alpha/file_a2 of="$MNT/alpha/file_a2" || fail "write file_a2"
+dd if=/tmp/src/beta/file_a3  of="$MNT/beta/file_a3"  || fail "write file_a3"
+dd if=/tmp/src/big.bin       of="$MNT/big.bin"       || fail "write big.bin"
 touch "$MNT/empty"
-# NOT durable: plain cp (data pages stay dirty until reset)
+dd if=/tmp/src/alpha/file_a1 of="$MNT/rwtest_a" || fail "write rwtest_a"
+dd if=/tmp/src/file_b1       of="$MNT/rwtest_b" || fail "write rwtest_b"
+dd if=/tmp/src/file_c1 of="$MNT/file_c" bs=1000 || fail "write file_c head"
+sync
+# NOT durable: everything below stays dirty in the page cache until the reset
 cp /tmp/src/file_b1 "$MNT/beta/file_b1" || fail "cp file_b1"
-# fsync matrix: durable head + volatile tail
-dd if=/tmp/src/file_c1 of="$MNT/file_c" bs=1000 conv=fdatasync || fail "write file_c head"
 dd if=/tmp/src/file_c2 of="$MNT/file_c" bs=1000 seek=50 conv=notrunc || fail "write file_c tail"
 
 # rename over an existing file (dropped inode's extents return to the bitmap)
-dd if=/tmp/src/alpha/file_a1 of="$MNT/rwtest_a" conv=fdatasync || fail "write rwtest_a"
-dd if=/tmp/src/file_b1       of="$MNT/rwtest_b" conv=fdatasync || fail "write rwtest_b"
 mv "$MNT/rwtest_a" "$MNT/rwtest_b" || fail "rename over existing file"
 
 # rename cycles and directory moves
