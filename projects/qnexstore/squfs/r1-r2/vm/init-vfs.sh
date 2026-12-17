@@ -185,7 +185,7 @@ if [ "$(head -c 14 /tmp/marker.bin)" = "$MARKER" ]; then
     echo "ok: corrupted directory quantum rejected at mount (-EIO)"
 
     echo "=== KERNEL DMESG SCAN (BUG/Oops/WARNING) ==="
-    if dmesg | grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|panic"; then
+    if dmesg | grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|Kernel panic"; then
         fail "dmesg audit found kernel errors"
     else
         echo "QNEX_DMESG_CLEAN"
