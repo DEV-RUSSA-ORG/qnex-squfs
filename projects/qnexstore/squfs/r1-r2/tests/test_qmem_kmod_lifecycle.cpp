@@ -81,7 +81,10 @@ int main() {
         CHECK(qmemk::page_write(fd, ctx, ghost, 0, page, sizeof(page)) == -ESTALE);
         qmem_ioc_stats st{};
         CHECK(qmemk::stats(fd, ctx, st) == 0);
-        CHECK(st.rejected_stale >= 2);
+        /* rejected_stale counts ownership-epoch rejections (uapi.c Э2
+         * semantics); the generation-stale refusal above is the ABA guard,
+         * a separate mechanism with its own observable (-ESTALE). */
+        CHECK(st.rejected_stale >= 1);
         CHECK(qmemk::free_obj(fd, ctx, h2) == 0);
         std::cout << "ok: transition negatives — HEAL from MAPPING -EPERM, "
                      "stale generation/epoch handles -ESTALE\n";
