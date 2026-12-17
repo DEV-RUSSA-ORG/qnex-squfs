@@ -18,10 +18,13 @@
  * is refused with -EROFS (the superblock is forced to SB_RDONLY).
  *
  * Streebog-256 comes from the kernel crypto API ("streebog256", provided
- * by the streebog_generic module). Kernel and user-space outputs are both
- * in the canonical RFC 6986 byte order (FORMAT §9); the module verifies
- * the known-answer vector for the empty message on every mount before
- * trusting any on-disk checksum.
+ * by the streebog_generic module). The kernel emits the canonical RFC 6986
+ * byte order; the on-disk SQUFS format stores digests in the squfs::streebog256
+ * representation (the wrapper in src/squfs_crypto.cpp reverses libgcrypt's
+ * native output — see the M1/M2 vectors asserted by tests/test_streebog.cpp).
+ * squfs_ro reverses every kernel digest before comparing it with on-disk
+ * bytes, and verifies the raw kernel output against the RFC 6986 empty-message
+ * known-answer vector on every mount.
  *
  * Disposable-VM scope: registers a block-device filesystem type "squfs_ro",
  * never writes to the device.
@@ -223,9 +226,9 @@ static u8 squfs_secded32_encode(const u8 *data, size_t len)
 	return col_parity;
 }
 
-/* Streebog-256 one-shot, canonical RFC 6986 byte order. */
-static int squfs_hash(struct crypto_shash *tfm, const void *data,
-		      unsigned int len, u8 out[32])
+/* Raw kernel Streebog-256 one-shot (canonical RFC 6986 byte order). */
+static int squfs_hash_raw(struct crypto_shash *tfm, const void *data,
+			  unsigned int len, u8 out[32])
 {
 	SHASH_DESC_ON_STACK(desc, tfm);
 	int ret;
@@ -234,6 +237,30 @@ static int squfs_hash(struct crypto_shash *tfm, const void *data,
 	ret = crypto_shash_digest(desc, data, len, out);
 	shash_desc_zero(desc);
 	return ret;
+}
+
+/*
+ * On-disk representation: SQUFS volumes seal every structure with
+ * squfs::streebog256 (src/squfs_crypto.cpp), whose output is the byte
+ * reversal of the kernel's canonical digest (libgcrypt 1.10 emits canonical
+ * order; the wrapper reverses it — see tests/test_streebog.cpp M1/M2). The
+ * kernel shash emits canonical order, so reverse its output to compare with
+ * on-disk bytes. Verified end-to-end by the VM trials (superblock, inode
+ * records, directory quanta, name hashes).
+ */
+static int squfs_hash(struct crypto_shash *tfm, const void *data,
+		      unsigned int len, u8 out[32])
+{
+	u8 raw[32];
+	int i;
+	int ret;
+
+	ret = squfs_hash_raw(tfm, data, len, raw);
+	if (ret != 0)
+		return ret;
+	for (i = 0; i < 32; i++)
+		out[i] = raw[31 - i];
+	return 0;
 }
 
 /* Streebog-256 over a directory quantum with its checksum field zeroed
@@ -301,18 +328,12 @@ static bool squfs_quantum_all_zero(const u8 *buf)
 
 /* ------------------------------------------------------------------ */
 /* Superblock validation (mirrors validate_sb in src/squfs_image.cpp). */
-/* Debug: distinct codes for the failing sub-check (11..15).           */
 /* ------------------------------------------------------------------ */
 enum squfs_sb_status {
 	SQUFS_SB_OK = 0,
 	SQUFS_SB_CORRUPT,
 	SQUFS_SB_BAD_VERSION,
 	SQUFS_SB_BAD_GEOMETRY,
-	SQUFS_SB_DBG_MAGIC = 11,
-	SQUFS_SB_DBG_SECDED = 12,
-	SQUFS_SB_DBG_CRC = 13,
-	SQUFS_SB_DBG_HASH = 14,
-	SQUFS_SB_DBG_HASHCALL = 15,
 };
 
 static int squfs_validate_sb(const struct squfs_superblock *sb,
@@ -325,7 +346,7 @@ static int squfs_validate_sb(const struct squfs_superblock *sb,
 	__u64 data_off;
 
 	if (memcmp(sb->magic, "SQUFS01", 8) != 0)
-		return SQUFS_SB_DBG_MAGIC;
+		return SQUFS_SB_CORRUPT;
 	if (le32_to_cpu(sb->version) != 1)
 		return SQUFS_SB_BAD_VERSION;
 	if (le32_to_cpu(sb->quantum_bytes) != SQUFS_Q_BYTES ||
@@ -375,14 +396,14 @@ static int squfs_validate_sb(const struct squfs_superblock *sb,
 	crc = squfs_crc32c(buf, 20) ^ squfs_crc32c(buf + 24, 160 - 24);
 	memcpy(buf + 20, &crc, 4);
 	if (squfs_hash(tfm, buf, 160, hash) != 0)
-		return SQUFS_SB_DBG_HASHCALL;
+		return SQUFS_SB_CORRUPT;
 
 	if (secded != sb->secded)
-		return SQUFS_SB_DBG_SECDED;
+		return SQUFS_SB_CORRUPT;
 	if (crc != le32_to_cpu(sb->header_crc32c))
-		return SQUFS_SB_DBG_CRC;
+		return SQUFS_SB_CORRUPT;
 	if (memcmp(hash, sb->streebog256, 32) != 0)
-		return SQUFS_SB_DBG_HASH;
+		return SQUFS_SB_CORRUPT;
 	return SQUFS_SB_OK;
 }
 
@@ -997,8 +1018,11 @@ static int squfs_fill_super(struct super_block *sb, void *data, int silent)
 	}
 	sbi->tfm = tfm;
 
-	/* Known-answer test: kernel Streebog must speak canonical RFC 6986. */
-	if (squfs_hash(tfm, squfs_streebog256_empty, 0, kat) != 0 ||
+	/* Known-answer test on the RAW kernel output: it must equal the canonical
+	 * RFC 6986 digest of the empty message. On-disk comparisons go through
+	 * squfs_hash (reversed to the squfs::streebog256 representation).
+	 */
+	if (squfs_hash_raw(tfm, squfs_streebog256_empty, 0, kat) != 0 ||
 	    memcmp(kat, squfs_streebog256_empty, 32) != 0) {
 		pr_err("squfs_ro: streebog256 KAT mismatch (need RFC 6986 byte order)\n");
 		crypto_free_shash(tfm);
@@ -1027,9 +1051,8 @@ static int squfs_fill_super(struct super_block *sb, void *data, int silent)
 		if (bak_status == 0)
 			bak_status = squfs_validate_sb(disk, tfm, file_bytes);
 		if (bak_status != SQUFS_SB_OK) {
-			pr_err("squfs_ro: no valid superblock (primary=%d backup=%d file_bytes=%llu)\n",
-			       status, bak_status, file_bytes);
-			pr_err("squfs_ro: sb dump (first 64B): %*ph\n", 64, (u8 *)disk);
+			pr_err("squfs_ro: no valid superblock (primary=%d backup=%d)\n",
+			       status, bak_status);
 			kfree(disk);
 			crypto_free_shash(tfm);
 			kfree(sbi);
