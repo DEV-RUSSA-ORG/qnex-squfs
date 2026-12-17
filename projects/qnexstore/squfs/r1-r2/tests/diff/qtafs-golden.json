@@ -1,0 +1,18 @@
+{
+  "schema": "qtafs-golden/1",
+  "source": "qtafs src/qnexstor.cpp run_qnex_probe (:665-724) + kernel/qnex-uapi/torus.c",
+  "note": "All values are decimal or 0x-prefixed strings. torus section convention: a batch of n quanta lands at linear offsets (base+i) mod modulus, base = torus_offset(base_coord); SP^n = sorted commutative SplitMix64 fold with the salt below. Computed independently (Python reference, 2026-12-17) before the C++ port; tests cross-verify the port against this file.",
+  "torus": {
+    "dims": ["16", "16", "16"],
+    "modulus": "4096",
+    "salt": "0x514e4558",
+    "matrix0_q16": "65536",
+    "offset_push_coord_17_3_1": "305",
+    "offset_tele_coord_1_2_3": "801",
+    "spn_acc_n1_base_coord_1_2_3": "0xc6c54e33c4d5bf4a",
+    "spn_acc_n4_base_coord_17_3_1": "0x306785a890467f43",
+    "spn_acc_n16_base_coord_1_2_3": "0xdd2330b437206047",
+    "spn_acc_n1000_base_coord_0_0_0": "0x55b952e18b5f04b5",
+    "norm_err_ppm_probe_coeffs": "0"
+  }
+}

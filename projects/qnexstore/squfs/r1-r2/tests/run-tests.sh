@@ -17,9 +17,18 @@ run_one() {
     fi
 }
 
-for t in test_streebog test_geometry test_superblock test_wal_crash test_corruption test_probe test_abi_negotiation; do
+for t in test_streebog test_geometry test_superblock test_wal_crash test_corruption test_probe test_abi_negotiation test_torus_tele; do
     run_one "$t" "./build/$t"
 done
+
+run_one "cli_tele_selftest" bash -c '
+    out="$(./build/squfs tele-selftest)"
+    echo "$out"
+    echo "$out" | grep -q "TELE-OK"
+    echo "$out" | grep -q "DATA-INTACT"
+    echo "$out" | grep -q "spn_match=golden"
+    echo "$out" | grep -q "status=PASS"
+'
 
 TMPCLI="$(mktemp -d /tmp/squfs-cli-XXXXXX)"
 trap 'rm -rf -- "$TMPCLI"' EXIT
