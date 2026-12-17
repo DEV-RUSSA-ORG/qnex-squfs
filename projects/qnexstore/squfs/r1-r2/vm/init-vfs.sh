@@ -165,8 +165,9 @@ if [ "$(head -c 14 /tmp/marker.bin)" = "$MARKER" ]; then
     verify_mounted "$IMG2" "PHASE2"
     echo "ok: PHASE2 mount after hard reset — all data intact"
 
-    DOFF=$(( 655360 + ( $(grep -o '"meta_bitmap_quanta": [0-9]*' /tmp/verify2.json | grep -o '[0-9]*') \
-                     + $(grep -o '"meta_inode_quanta": [0-9]*'  /tmp/verify2.json | grep -o '[0-9]*') ) * 8192 ))
+    K=$(grep -o '"meta_bitmap_quanta": [0-9]*' /tmp/verify2.json | tr -cd '0-9')
+    T=$(grep -o '"meta_inode_quanta": [0-9]*' /tmp/verify2.json | tr -cd '0-9')
+    DOFF=$(( 655360 + (K + T) * 8192 ))
 
     cp "$IMG2" /tmp/corrupt.img
     /squfs read /tmp/corrupt.img --offset "$DOFF" --len 8192 --out /tmp/rootq.bin \
