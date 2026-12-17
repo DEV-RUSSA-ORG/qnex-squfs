@@ -2945,6 +2945,7 @@ static int squfs_write_begin(struct file *file, struct address_space *mapping,
 	rec = squfs_itab_get(sbi, inode->i_ino);
 	if (!rec || !S_ISREG(le32_to_cpu(rec->mode))) {
 		mutex_unlock(&sbi->meta_lock);
+		unlock_page(page);
 		put_page(page);
 		return -EINVAL;
 	}
@@ -2952,6 +2953,7 @@ static int squfs_write_begin(struct file *file, struct address_space *mapping,
 	needed_idx = (__u32)((end - 1) / SQUFS_EXT_BYTES);
 	if (needed_idx >= SQUFS_MAX_EXTENTS) {
 		mutex_unlock(&sbi->meta_lock);
+		unlock_page(page);
 		put_page(page);
 		return -ENOSPC;
 	}
@@ -2960,12 +2962,14 @@ static int squfs_write_begin(struct file *file, struct address_space *mapping,
 
 		if (sbi->bm_used >= sbi->extent_count) {
 			mutex_unlock(&sbi->meta_lock);
+			unlock_page(page);
 			put_page(page);
 			return -ENOSPC;
 		}
 		ret = squfs_bm_alloc(sbi, &ext);
 		if (ret != 0) {
 			mutex_unlock(&sbi->meta_lock);
+			unlock_page(page);
 			put_page(page);
 			return ret;
 		}
@@ -2989,13 +2993,18 @@ static int squfs_write_begin(struct file *file, struct address_space *mapping,
 		ret = squfs_commit(sb);
 		if (ret != 0) {
 			mutex_unlock(&sbi->meta_lock);
+			unlock_page(page);
 			put_page(page);
 			return ret;
 		}
 	}
-	ret = squfs_fill_page(inode, page);
+	if (!PageUptodate(page))
+		ret = squfs_fill_page(inode, page);
+	else
+		ret = 0;
 	mutex_unlock(&sbi->meta_lock);
 	if (ret != 0) {
+		unlock_page(page);
 		put_page(page);
 		return ret;
 	}
