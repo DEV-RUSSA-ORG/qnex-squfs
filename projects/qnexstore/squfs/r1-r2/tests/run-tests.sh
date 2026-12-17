@@ -18,9 +18,11 @@ run_one() {
 }
 
 for t in test_streebog test_geometry test_superblock test_wal_crash test_corruption test_probe test_abi_negotiation \
-         test_bitmap test_inode test_dir test_namespace test_wal_ns_crash; do
+         test_bitmap test_inode test_dir test_namespace test_wal_ns_crash test_qmem_gf2; do
     run_one "$t" "./build/$t"
 done
+
+run_one "cli_qmem_selftest" ./build/squfs qmem-selftest
 
 TMPCLI="$(mktemp -d /tmp/squfs-cli-XXXXXX)"
 trap 'rm -rf -- "$TMPCLI"' EXIT
