@@ -624,11 +624,22 @@ static long qmem_ioc_wipe(struct qmem_ctx *ctx, struct qmem_handle *h)
     /* 2. revoke capabilities: every outstanding handle dies here */
     c->generation++;
 
-    /* 4. zeroization with anti-optimizer guarantee, 5. confirmation */
+    /* 4. zeroization with anti-optimizer guarantee, 5. confirmation.
+     * Fresh-bank semantics: every byte zero except the alive tag, which
+     * must read back 1 (pair(0) == 0 verifies clean, etalon parity). */
     qmem_scrub_lane(ctx, id);
-    for (p = 0; p < QMEM_BANK_PLANES; ++p)
-        for (i = 0; i < (int)sizeof(struct qmem_duplet); ++i)
-            acc |= ((const u8 *)qmem_at(ctx, p, id))[i];
+    for (p = 0; p < QMEM_BANK_PLANES; ++p) {
+        const u8 *bytes = (const u8 *)qmem_at(ctx, p, id);
+
+        for (i = 0; i < (int)sizeof(struct qmem_duplet); ++i) {
+            if (i == (int)offsetof(struct qmem_duplet, alive)) {
+                if (bytes[i] != 1)
+                    return -EIO;
+                continue;
+            }
+            acc |= bytes[i];
+        }
+    }
     if (acc != 0)
         return -EIO;  /* stays QUARANTINED, reuse forbidden */
     memzero_explicit(ctx->slots[id].tail, sizeof(ctx->slots[id].tail));
