@@ -187,7 +187,7 @@ bool validate_wal_header(WalTxnHeaderV1& h, bool* corrected) {
     if (std::memcmp(h.magic, SQUFS_WAL_MAGIC, 8) != 0) return false;
     if (h.version != SQUFS_VERSION) return false;
     if (h.state < WAL_ST_PREPARED || h.state > WAL_ST_APPLIED) return false;
-    if (h.type > WAL_TYPE_META) return false;
+    if (h.type > WAL_TYPE_SNAPSHOT) return false;
     if (h.type == WAL_TYPE_DATA) {
         if ((h.extent_offset % SQUFS_EXTENT_BYTES) != 0 || h.extent_offset < SQUFS_DATA_OFFSET) return false;
     } else {
