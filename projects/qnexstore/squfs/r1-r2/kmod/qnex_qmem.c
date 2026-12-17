@@ -724,22 +724,18 @@ static long qmem_ioc_page_read(struct qmem_ctx *ctx, struct qmem_ioc_page_io *k)
     if (qmem_read_lane(ctx, c->slot_idx, k->data) != 0)
         return -EIO;  /* quorum lost: fewer than 5 valid planes */
 
-    /* caller takes [offset, offset+length); expose the tail span too */
-    if (k->offset < QMEM_DUPLET_BYTES) {
-        unsigned int tail_off = k->offset + k->length;
+    /* Metadata tail: page interval [offset, offset+length) ∩ [64,128). */
+    {
+        unsigned int s = k->offset, e = k->offset + k->length;
 
-        if (tail_off > QMEM_DUPLET_BYTES) {
-            unsigned int from = tail_off - QMEM_DUPLET_BYTES;
-            unsigned int n = k->length - (QMEM_DUPLET_BYTES - k->offset);
-
-            if (n > sizeof(ctx->slots[c->slot_idx].tail) - from)
-                n = sizeof(ctx->slots[c->slot_idx].tail) - from;
-            memcpy(k->data + (QMEM_DUPLET_BYTES - k->offset),
-                   ctx->slots[c->slot_idx].tail + from, n);
-        }
-    } else {
-        memcpy(k->data, ctx->slots[c->slot_idx].tail + (k->offset - QMEM_DUPLET_BYTES),
-               k->length);
+        if (s < QMEM_DUPLET_BYTES)
+            s = QMEM_DUPLET_BYTES;
+        if (e > QMEM_PAGE_BYTES)
+            e = QMEM_PAGE_BYTES;
+        if (e > s)
+            memcpy(k->data + (s - k->offset),
+                   ctx->slots[c->slot_idx].tail + (s - QMEM_DUPLET_BYTES),
+                   e - s);
     }
     return 0;
 }
@@ -1154,7 +1150,7 @@ static void qmem_reaper_work(struct work_struct *work)
     }
     mutex_unlock(&qmem_ctxs_lock);
     if (!qmem_stopping)
-        schedule_delayed_work(&qmem_reaper, msecs_to_jiffies(2000));
+        schedule_delayed_work(&qmem_reaper, msecs_to_jiffies(5000));
 }
 
 static int __init qmem_init(void)
@@ -1165,7 +1161,7 @@ static int __init qmem_init(void)
     rc = misc_register(&qmem_dev);
     if (rc)
         return rc;
-    schedule_delayed_work(&qmem_reaper, msecs_to_jiffies(2000));
+    schedule_delayed_work(&qmem_reaper, msecs_to_jiffies(5000));
     return 0;
 }
 

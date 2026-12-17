@@ -133,7 +133,9 @@ int main() {
             }
         }
         // domain 2 alone stops at the backpressure edge (7/8 of 512 = 448)
+        // and can never reach -ENOSPC on its own (EAGAIN gates first)
         CHECK(eagain_at == 449);
+        CHECK(enospc_at == -1);
         CHECK((int)hs.size() == 448);
         // other domains can take the remaining slots: 512th ok ...
         while ((int)hs.size() < 512) {

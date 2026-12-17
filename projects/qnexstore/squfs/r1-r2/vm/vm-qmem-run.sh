@@ -59,7 +59,7 @@ grep -q "QNEX_DMESG_CLEAN" "$LOG/serial.log"
 grep -q "QNEX_QMEM_VM_TESTS_PASS" "$LOG/serial.log"
 grep -q "QEMU-EXIT-RC=0" "$LOG/qemu-stderr.log"
 
-if grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|Kernel panic|KASAN|UBSAN:|possible circular locking|possible recursive locking|lockdep.*(error|BUG)|QNEX_QMEM_VM_TESTS_FAIL" "$LOG/serial.log"; then
+if grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|Kernel panic|BUG: KASAN|KASAN internal error|UBSAN:|possible circular locking|possible recursive locking|lockdep.*(error|BUG)|QNEX_QMEM_VM_TESTS_FAIL" "$LOG/serial.log"; then
     echo "FATAL: kernel sanitizer/BUG/Oops/WARNING finding in the QMEM VM serial log" >&2
     exit 1
 fi

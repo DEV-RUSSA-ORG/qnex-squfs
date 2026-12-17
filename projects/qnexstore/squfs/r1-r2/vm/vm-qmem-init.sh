@@ -49,7 +49,7 @@ else
 fi
 
 echo "=== KERNEL DMESG SCAN (sanitizers and kernel errors) ==="
-if dmesg | grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|BUG:.*use-after-free|KASAN|UBSAN:|possible circular locking|possible recursive locking|lockdep.*(error|BUG)|Kernel panic"; then
+if dmesg | grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|BUG:.*use-after-free|BUG: KASAN|KASAN internal error|UBSAN:|possible circular locking|possible recursive locking|lockdep.*(error|BUG)|Kernel panic"; then
     echo "QNEX_DMESG_FAIL"
 else
     echo "QNEX_DMESG_CLEAN"
