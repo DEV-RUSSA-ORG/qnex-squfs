@@ -70,6 +70,10 @@ $(TSAN_BUILD)/%.o: src/%.cpp | $(TSAN_BUILD)
 $(TSAN_BUILD)/test_%: tests/test_%.cpp $(TSAN_LIB_OBJS) | $(TSAN_BUILD)
 	$(CXX) $(TSAN_CXXFLAGS) -Ikmod $< $(TSAN_LIB_OBJS) -o $@ $(LDLIBS)
 
+# Keep the instrumented objects: pattern-rule products are otherwise deleted
+# as intermediates after linking, forcing a full rebuild on every run.
+.SECONDARY: $(TSAN_LIB_OBJS)
+
 # TSan contour (ADR-117): instrumented multithreaded targets for run-tsan.sh.
 tsan: $(TSAN_TESTS)
 
