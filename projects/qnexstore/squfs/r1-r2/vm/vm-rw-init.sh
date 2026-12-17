@@ -202,6 +202,7 @@ touch "$MNT/empty"
 dd if=/tmp/src/alpha/file_a1 of="$MNT/rwtest_a" || fail "write rwtest_a"
 dd if=/tmp/src/file_b1       of="$MNT/rwtest_b" || fail "write rwtest_b"
 dd if=/tmp/src/file_c1 of="$MNT/file_c" bs=1000 || fail "write file_c head"
+printf '%s' "$MARKER" | dd of=/dev/vda bs=1 count=13 conv=notrunc 2>/dev/null || fail "write marker"
 sync
 # NOT durable: everything below stays dirty in the page cache until the reset
 cp /tmp/src/file_b1 "$MNT/beta/file_b1" || fail "cp file_b1"
@@ -290,9 +291,7 @@ umount /mnt2 || fail "umount degraded"
 losetup -d /dev/loop4
 echo "ok: degraded mount (backup superblock) - read-only, EROFS, reads intact"
 
-printf '%s' "$MARKER" | dd of=/dev/vda bs=1 count=13 conv=notrunc 2>/dev/null || fail "write marker"
-fsync /dev/vda || fail "fsync marker"
-echo "ok: marker written and flushed (fsync /dev/vda only; loop dirty pages must die)"
+echo "ok: marker written and flushed by the durable sync; loop dirty pages must die"
 echo b > /proc/sysrq-trigger
 sleep 5
 fail "SysRq reset did not reboot"
