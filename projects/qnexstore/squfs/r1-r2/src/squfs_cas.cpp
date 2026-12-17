@@ -144,7 +144,7 @@ static bool op_render(uint8_t kind, const std::vector<uint8_t>& payload,
         std::memcpy(out.data(), a, bs); // block 0 = A
         for (size_t i = 1; i < n_blocks; ++i) {
             uint8_t* dst = out.data() + i * bs;
-            std::memcpy(dst, a, bs);
+            std::memcpy(dst, a, bs); // every block starts from A
             for (size_t j = 0; j < k; ++j) {
                 if ((i >> j) & 1) {
                     const uint8_t* base = payload.data() + 1 + (j + 1) * bs;
@@ -170,6 +170,7 @@ static bool is_zero_stub(uint8_t kind) {
 }
 
 // --- open-addressing table ---------------------------------------------------
+// Internal helpers; every public entry point holds mu_ while calling these.
 
 size_t CasStore::digest_bucket(const uint8_t digest[32], size_t capacity) {
     uint64_t h = 0x9e3779b97f4a7c15ULL;
@@ -215,6 +216,7 @@ CasStore::Entry& CasStore::insert(const CasAddr& addr, std::vector<uint8_t>&& pa
             e.occupied = true;
             e.addr = addr;
             e.refcount = 0;
+            e.pin_count = 0;
             e.marked = false;
             e.payload = std::move(payload);
             ++entries_;
@@ -234,34 +236,51 @@ void CasStore::rehash() {
         if (!e.occupied) continue;
         Entry& n = insert(e.addr, std::move(e.payload));
         n.refcount = e.refcount;
+        n.pin_count = e.pin_count;
         n.marked = e.marked;
         n.data_len = e.data_len;
     }
 }
 
+// Full byte-exact comparison of stored content with caller data. This is the
+// false-positive gate: a digest hit proves nothing until content matches.
+bool CasStore::entry_matches(const Entry& e, const uint8_t* data, size_t len) const {
+    if (e.data_len != len) return false;
+    if (e.addr.kind == static_cast<uint8_t>(CasKind::Content))
+        return e.payload.size() == len && std::memcmp(e.payload.data(), data, len) == 0;
+    std::vector<uint8_t> rendered;
+    return op_render(e.addr.kind, e.payload, e.data_len, rendered) &&
+           rendered.size() == len && std::memcmp(rendered.data(), data, len) == 0;
+}
+
 // --- public API ---------------------------------------------------------------
 
-bool CasStore::put(const uint8_t* data, size_t len, CasAddr& out) {
-    if (len != SQUFS_QUANTUM_BYTES && len != SQUFS_EXTENT_BYTES) return false;
+void CasStore::set_digest_fn(DigestFn fn) {
+    digest_fn_.store(fn, std::memory_order_release);
+}
+
+bool CasStore::put(const uint8_t* data, size_t len, CasAddr& out, CasError* err) {
+    if (err) *err = CasError::None;
+    if (len != SQUFS_QUANTUM_BYTES && len != SQUFS_EXTENT_BYTES) {
+        if (err) *err = CasError::InvalidLength;
+        return false;
+    }
     if (all_zero(data, len)) {
         out = (len == SQUFS_QUANTUM_BYTES) ? zero_addr_quantum() : zero_addr_extent();
+        std::lock_guard<std::mutex> lk(mu_);
         ++stats_.zero_elided;
         return true;
     }
-    ++stats_.puts;
 
+    // Expensive stages run outside the lock: hashing, operator detection and
+    // operator verification. Only table lookup/insert and counters take mu_.
     CasAddr addr{};
     const auto t0 = std::chrono::steady_clock::now();
-    streebog256(data, len, addr.digest);
-    stats_.stribog_ns += static_cast<uint64_t>(
+    const DigestFn fn = digest_fn_.load(std::memory_order_acquire);
+    if (fn) fn(data, len, addr.digest);
+    else streebog256(data, len, addr.digest);
+    const uint64_t dt = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count());
-
-    if (Entry* e = find(addr.digest)) {
-        ++e->refcount;
-        out = e->addr;
-        ++stats_.dedup_hits;
-        return true;
-    }
 
     std::vector<uint8_t> payload;
     uint8_t kind = static_cast<uint8_t>(CasKind::Content);
@@ -279,6 +298,23 @@ bool CasStore::put(const uint8_t* data, size_t len, CasAddr& out) {
         payload.clear();
     }
 
+    std::lock_guard<std::mutex> lk(mu_);
+    stats_.puts += 1;
+    stats_.stribog_ns += dt;
+
+    if (Entry* e = find(addr.digest)) {
+        if (entry_matches(*e, data, len)) {
+            ++e->refcount;
+            out = e->addr;
+            ++stats_.dedup_hits;
+            return true;
+        }
+        // Digest collision with different content: refuse, keep both intact.
+        ++stats_.collisions;
+        if (err) *err = CasError::Collision;
+        return false;
+    }
+
     addr.kind = kind;
     Entry& e = insert(addr, std::move(payload));
     e.data_len = len;
@@ -294,6 +330,7 @@ bool CasStore::put(const uint8_t* data, size_t len, CasAddr& out) {
 }
 
 bool CasStore::get(const CasAddr& addr, std::vector<uint8_t>& out) const {
+    std::lock_guard<std::mutex> lk(mu_);
     if (addr.kind == static_cast<uint8_t>(CasKind::ZeroQuantum)) {
         out.assign(SQUFS_QUANTUM_BYTES, 0);
         return true;
@@ -312,18 +349,21 @@ bool CasStore::get(const CasAddr& addr, std::vector<uint8_t>& out) const {
 }
 
 bool CasStore::contains(const CasAddr& addr) const {
+    std::lock_guard<std::mutex> lk(mu_);
     if (is_zero_stub(addr.kind)) return true;
     const Entry* e = find(addr.digest);
     return e && e->addr.kind == addr.kind;
 }
 
 uint64_t CasStore::ref_count(const CasAddr& addr) const {
+    std::lock_guard<std::mutex> lk(mu_);
     if (is_zero_stub(addr.kind)) return 0;
     const Entry* e = find(addr.digest);
     return (e && e->addr.kind == addr.kind) ? e->refcount : 0;
 }
 
 bool CasStore::inc_ref(const CasAddr& addr) {
+    std::lock_guard<std::mutex> lk(mu_);
     if (is_zero_stub(addr.kind)) return true;
     Entry* e = find(addr.digest);
     if (!e || e->addr.kind != addr.kind) return false;
@@ -332,23 +372,57 @@ bool CasStore::inc_ref(const CasAddr& addr) {
 }
 
 bool CasStore::dec_ref(const CasAddr& addr) {
+    std::lock_guard<std::mutex> lk(mu_);
     if (is_zero_stub(addr.kind)) return true;
     Entry* e = find(addr.digest);
     if (!e || e->addr.kind != addr.kind) return false;
-    if (e->refcount > 0) --e->refcount;
+    // Snapshot floor: pinned content never drops below its pin count.
+    if (e->refcount > e->pin_count) --e->refcount;
     return true;
 }
 
-size_t CasStore::entry_count() const { return entries_; }
+bool CasStore::snapshot_pin(const std::vector<CasAddr>& addrs) {
+    std::lock_guard<std::mutex> lk(mu_);
+    for (const auto& addr : addrs) {
+        if (is_zero_stub(addr.kind)) continue;
+        Entry* e = find(addr.digest);
+        if (!e || e->addr.kind != addr.kind) return false;
+        ++e->pin_count;
+    }
+    return true;
+}
+
+bool CasStore::snapshot_unpin(const std::vector<CasAddr>& addrs) {
+    std::lock_guard<std::mutex> lk(mu_);
+    for (const auto& addr : addrs) {
+        if (is_zero_stub(addr.kind)) continue;
+        Entry* e = find(addr.digest);
+        if (!e || e->addr.kind != addr.kind) return false;
+        if (e->pin_count > 0) --e->pin_count;
+    }
+    return true;
+}
+
+size_t CasStore::entry_count() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return entries_;
+}
 
 uint64_t CasStore::stored_bytes() const {
+    std::lock_guard<std::mutex> lk(mu_);
     uint64_t total = 0;
     for (const auto& e : table_)
         if (e.occupied) total += e.payload.size();
     return total;
 }
 
+CasStats CasStore::stats() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return stats_;
+}
+
 std::vector<CasAddr> CasStore::list_entries() const {
+    std::lock_guard<std::mutex> lk(mu_);
     std::vector<CasAddr> out;
     out.reserve(entries_);
     for (const auto& e : table_)
@@ -357,11 +431,14 @@ std::vector<CasAddr> CasStore::list_entries() const {
 }
 
 void CasStore::gc_reset_marks() {
+    std::lock_guard<std::mutex> lk(mu_);
     for (auto& e : table_)
         if (e.occupied) e.marked = false;
+    gc_phase_ = GcPhase::Marking;
 }
 
 bool CasStore::gc_mark(const CasAddr& addr) {
+    std::lock_guard<std::mutex> lk(mu_);
     if (is_zero_stub(addr.kind)) return true;
     Entry* e = find(addr.digest);
     if (!e || e->addr.kind != addr.kind) return false;
@@ -370,16 +447,41 @@ bool CasStore::gc_mark(const CasAddr& addr) {
 }
 
 size_t CasStore::gc_sweep() {
+    std::lock_guard<std::mutex> lk(mu_);
     size_t removed = 0;
     for (auto& e : table_) {
         if (!e.occupied) continue;
+        if (e.pin_count > 0) continue; // snapshot-pinned: never swept
         if (!e.marked || e.refcount == 0) {
-            e = Entry{};
+            e = Entry{}; // slot state, not free-list: no double free possible
             ++removed;
             --entries_;
+            if (sweep_hook_ && !sweep_hook_(removed)) {
+                gc_phase_ = GcPhase::Sweeping; // aborted mid-sweep; resumable
+                return removed;
+            }
         }
     }
+    gc_phase_ = GcPhase::Idle;
     return removed;
+}
+
+GcPhase CasStore::gc_phase() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return gc_phase_;
+}
+
+void CasStore::gc_restart() {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (gc_phase_ == GcPhase::Idle) return;
+    for (auto& e : table_)
+        if (e.occupied) e.marked = false;
+    gc_phase_ = GcPhase::Marking;
+}
+
+void CasStore::set_sweep_fault_hook(SweepFaultHook h) {
+    std::lock_guard<std::mutex> lk(mu_);
+    sweep_hook_ = std::move(h);
 }
 
 // --- optional file index -------------------------------------------------------
@@ -387,10 +489,12 @@ size_t CasStore::gc_sweep() {
 //   magic[8] = "SQCASIDX", u32 version = 1, u64 entry_count,
 //   then per entry: digest[32], u8 kind, u8 reserved[3], u32 refcount,
 //   u32 data_len, u32 payload_crc32c, u32 payload_len, payload bytes.
-// integ:secded — when the SECDED wave (Hamming(39,32)) lands, a secded byte
-// over the u32 header words of each entry plugs in here via squfs_crypto's
-// secded32_encode/check; the payload crc32c stays as the wide-error net.
+// Snapshot pins are runtime-only and are not serialized. integ:secded — when
+// the SECDED wave (Hamming(39,32)) lands, a secded byte over the u32 header
+// words of each entry plugs in here via squfs_crypto's secded32_encode/check;
+// the payload crc32c stays as the wide-error net.
 int CasStore::save_index(const std::string& path, std::string& err) const {
+    std::lock_guard<std::mutex> lk(mu_);
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
     if (!f) { err = "cannot open index for write: " + path; return 1; }
     const char magic[8] = {'S', 'Q', 'C', 'A', 'S', 'I', 'D', 'X'};
@@ -421,6 +525,7 @@ int CasStore::save_index(const std::string& path, std::string& err) const {
 }
 
 int CasStore::load_index(const std::string& path, std::string& err) {
+    std::lock_guard<std::mutex> lk(mu_);
     std::ifstream f(path, std::ios::binary);
     if (!f) { err = "cannot open index for read: " + path; return 1; }
     char magic[8];
@@ -435,6 +540,7 @@ int CasStore::load_index(const std::string& path, std::string& err) {
     table_.resize(1024);
     entries_ = 0;
     stats_ = CasStats{};
+    gc_phase_ = GcPhase::Idle;
     for (uint64_t i = 0; i < count; ++i) {
         CasAddr addr{};
         uint32_t rc = 0, dlen = 0, crc = 0, plen = 0;

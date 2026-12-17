@@ -300,7 +300,7 @@ static int cmd_cas_bench(int argc, char** argv) {
         }
         input_bytes += SQUFS_QUANTUM_BYTES;
     }
-    const CasStats& st = store.stats();
+    const CasStats st = store.stats();
     const uint64_t stored = store.stored_bytes();
     const double ratio = stored > 0 ? static_cast<double>(input_bytes) / static_cast<double>(stored) : 0.0;
     const double stribog_ms = static_cast<double>(st.stribog_ns) / 1.0e6;
