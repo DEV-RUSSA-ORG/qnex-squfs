@@ -1,8 +1,9 @@
 #!/bin/bash
-# polygon matrix runner (stage7) — plane-sequential batches.
-# Avoids the 12-process spawn burst: 4 cells per plane, staggered starts,
-# parent waits per plane. Same 512x3x4 totals (points-per-cell * 4 profiles
-# * 3 planes = 1536 point instances = 512 logical sessions per plane).
+# polygon matrix runner (stage7) — all planes concurrent (12 cells: 3 planes x 4
+# profiles x 128 points x 6 threads). Planes are independent (separate target
+# processes and storage): nfs -> export-A/nfs, cifs -> export-A/cifs, iscsi ->
+# volumes/iscsi.squfs. Same 512x3x4 totals per iteration (1536 point instances =
+# 512 logical sessions per plane); canon aggregate = sum(bytes)/wall (ADR-123 §2.2).
 # Usage: matrix-local.sh --iteration N --tag SL --host H --bin DIR --outdir DIR
 #        --nfs-ports L --smb-ports L --iscsi-ports L --points-per-cell P
 #        --threads T --range-mib M --window-mib W [--verify] [--only nfs|cifs|iscsi]
@@ -67,10 +68,14 @@ T0=$(date +%s)
 for plane in nfs cifs iscsi; do
   [ -n "$ONLY" ] && [ "$ONLY" != "$plane" ] && continue
   case $plane in
-    nfs) run_plane nfs "$NFS_PORTS";;
-    cifs) run_plane cifs "$SMB_PORTS";;
-    iscsi) run_plane iscsi "$ISCSI_PORTS";;
+    nfs) run_plane nfs "$NFS_PORTS" & ;;
+    cifs) run_plane cifs "$SMB_PORTS" & ;;
+    iscsi) run_plane iscsi "$ISCSI_PORTS" & ;;
   esac
 done
+wait
 T1=$(date +%s)
-echo "== matrix iter=$ITER tag=$TAG wall=$((T1-T0))s"
+# canon aggregate: sum of all cell bytes / iteration wall (ADR-123 §2.2)
+TOTAL=$(awk 'match($0,/"bytes":[0-9]+/){s+=substr($0,RSTART+8,RLENGTH-8)} END{print s+0}' "$OUT/$TAG-it$ITER-"*.json 2>/dev/null)
+awk -v iter="$ITER" -v tag="$TAG" -v w=$((T1-T0)) -v b="$TOTAL" \
+  'BEGIN{printf "== matrix iter=%d tag=%s wall=%ds total_bytes=%d aggregate_mbps=%.1f\n", iter, tag, w, b, b/1048576.0/w}'

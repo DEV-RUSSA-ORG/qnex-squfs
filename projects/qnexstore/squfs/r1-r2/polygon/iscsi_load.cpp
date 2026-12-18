@@ -71,6 +71,12 @@ static bool check_matrix(const std::vector<uint8_t>& buf, uint64_t base, uint32_
 
 struct Ini {
     int fd=-1; uint64_t seq_=0;
+    // Transport failure (timeout/short IO) poisons the request/response stream:
+    // a late response would desync every following exchange on this connection
+    // (ЭТАП 7 it10 finding: mismatches from a sibling slot after 15 s timeouts
+    // under CPU starvation). The session must be re-established before reuse.
+    void poison(){ if(fd>=0){ close(fd); fd=-1; } }
+    bool alive() const { return fd>=0; }
     int connect_to(const char* ip, uint16_t port, int ms){
         if(ms<10000) ms=10000;
         fd=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
@@ -106,13 +112,13 @@ struct Ini {
         put_be32(bhs+20,(uint32_t)(wlen?wlen:262144));
         std::memcpy(bhs+32,cdb,16);
         if(wlen) put_be32(bhs+8,(uint32_t)wlen);
-        if(write_full_to(fd,bhs,48,5000)) return 0xff;
-        if(wlen&&write_full_to(fd,wdata,wlen,15000)) return 0xff;
+        if(write_full_to(fd,bhs,48,5000)){ poison(); return 0xff; }
+        if(wlen&&write_full_to(fd,wdata,wlen,15000)){ poison(); return 0xff; }
         uint8_t rbhs[48];
-        if(read_full_to(fd,rbhs,48,15000)) return 0xff;
+        if(read_full_to(fd,rbhs,48,15000)){ poison(); return 0xff; }
         const uint32_t rl=((uint32_t)rbhs[4]<<16)|((uint32_t)rbhs[5]<<8)|rbhs[6];
         rdata.assign(rl,0);
-        if(rl&&read_full_to(fd,rdata.data(),rl,15000)) return 0xff;
+        if(rl&&read_full_to(fd,rdata.data(),rl,15000)){ poison(); return 0xff; }
         return rbhs[2];
     }
     int logout(){
@@ -136,6 +142,7 @@ struct Ctx {
 struct Stats {
     std::atomic<uint64_t> bytes{0}, ops{0}, errors{0}, mismatches{0}, rd_bytes{0}, wr_bytes{0};
     std::atomic<uint64_t> wr_mismatches{0}; // write_verify failures (write-side vs read-side split)
+    std::atomic<uint64_t> reconnects{0};    // session re-establishments after transport poison
 };
 
 static void run_point(const Ctx& c, long point_idx, Stats& S){
@@ -168,7 +175,14 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
     const uint64_t range=win*512;
     std::vector<uint8_t> buf(c.block);
 
+    auto ensure=[&]()->int{ // re-establish the session after a transport poison
+        if(ini.alive()) return 0;
+        S.reconnects++;
+        if(ini.connect_to(c.host.c_str(),c.port,3000)||ini.login()){ ini.poison(); return -1; }
+        return 0;
+    };
     auto wr=[&](uint64_t off)->int{
+        if(ensure()) return -1;
         // squfs-target caps per-command Data-Out at 256 KiB (drops conn beyond)
         for(uint64_t done=0; done<buf.size(); done+=256*1024){
             uint64_t chunk=std::min<uint64_t>(256*1024, buf.size()-done);
@@ -198,6 +212,7 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
         S.bytes+=buf.size(); S.wr_bytes+=buf.size(); return 0;
     };
     auto rd=[&](uint64_t off)->int{
+        if(ensure()) return -1;
         std::vector<uint8_t> d;
         for(uint64_t done=0; done<buf.size(); done+=256*1024){
             uint64_t chunk=std::min<uint64_t>(256*1024, buf.size()-done);
@@ -225,10 +240,11 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
         }
         return 0;
     };
-    auto sync=[&](){
+    auto sync=[&]()->int{
+        if(ensure()) return -1;
         std::memset(cdb,0,16);
         cdb[0]=SCSI_OP_SYNCHRONIZE_CACHE;
-        return ini.scsi(cdb,nullptr,0,r);
+        return (int)ini.scsi(cdb,nullptr,0,r);
     };
 
     if(c.profile=="seq"||c.profile=="backup"){
@@ -317,6 +333,7 @@ int main(int argc, char** argv){
         ",\"wr_bytes\":"+std::to_string(S.wr_bytes.load())+",\"ops\":"+std::to_string(S.ops.load())+
         ",\"errors\":"+std::to_string(S.errors.load())+",\"mismatches\":"+std::to_string(S.mismatches.load())+
         ",\"wr_mismatches\":"+std::to_string(S.wr_mismatches.load())+
+        ",\"reconnects\":"+std::to_string(S.reconnects.load())+
         ",\"seconds\":"+std::to_string(dt)+",\"mbps\":"+std::to_string(mbps)+"}";
     std::fprintf(stdout,"%s\n",summary.c_str());
     if(!json_out.empty()){ FILE* f=fopen(json_out.c_str(),"w"); if(f){ fputs(summary.c_str(),f); fputc('\n',f); fclose(f);} }
