@@ -80,6 +80,7 @@ int bench_dring(int fd, uint64_t blocks, uint32_t block_bytes, BenchPhase phase,
     constexpr size_t kSlots = BioDring::kCapacity;
     std::vector<uint8_t> arena(kSlots * block_bytes);
     BioDring dring;
+    std::atomic<uint64_t> consumed{0};
     std::atomic<uint64_t> mism{0};
     std::atomic<bool> io_error{false};
 
@@ -99,11 +100,17 @@ int bench_dring(int fd, uint64_t blocks, uint32_t block_bytes, BenchPhase phase,
                     mism.fetch_add(1, std::memory_order_relaxed);
                 }
             }
+            consumed.fetch_add(1, std::memory_order_release);
         }
     });
 
     const uint64_t t0 = now_ns();
     for (uint64_t blk = 0; blk < blocks; ++blk) {
+        // Arena credit: never overwrite a slot whose descriptor the consumer
+        // has not finished with (ring capacity == arena slots, so this is
+        // the exact analogue of the kernel-side dring backpressure).
+        while (blk - consumed.load(std::memory_order_acquire) >= kSlots) {
+        }
         if (phase == BenchPhase::Write)
             bench_fill_pattern(arena.data() + (blk & (kSlots - 1)) * block_bytes, block_bytes, blk);
         BioDesc d;
