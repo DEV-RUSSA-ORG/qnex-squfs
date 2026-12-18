@@ -115,7 +115,7 @@ static void put_fh(XdrW& w, const std::vector<uint8_t>& fh){ w.opaque(fh.data(),
 static void put_sattr3_mode(XdrW& w, uint32_t mode){ w.u32(1); w.u32(mode); w.u32(0); w.u32(0); w.u32(0); w.u32(0); w.u32(0); }
 
 struct Ctx {
-    std::string host; uint16_t port; std::string export_path;
+    std::string host; uint16_t port; uint16_t mount_port; std::string export_path;
     int threads; long points; std::string profile, tag;
     uint32_t block; uint64_t range; uint32_t seed; bool verify;
 };
@@ -203,16 +203,19 @@ static uint64_t now_s(){
 }
 
 static void run_point(const Ctx& c, long point_idx, Stats& S){
-    int fd=tcp_connect(c.host.c_str(),c.port);
+    int fd=tcp_connect(c.host.c_str(),c.mount_port);
     Rpc rpc(fd);
     std::vector<uint8_t> st;
-    // MNT
+    // MNT (mountd on its own port for kernel-NFS; squfs-nfsd serves it on the same port)
     {
         XdrW a; a.str(c.export_path);
         XdrR rep=rpc.call(PROG_MNT,3,1,a,st);
         uint32_t stv; if(!rep.u32(stv)||stv!=0) die("MNT refused");
         std::vector<uint8_t> probe; if(!rep.opaque(probe)) die("MNT fh");
-        // second MNT keeps its storage in `st`; fh is copied out by opaque()
+        st.clear();
+        close(fd);
+        fd=tcp_connect(c.host.c_str(),c.port);
+        rpc=Rpc(fd);
         XdrW a2; a2.str(c.export_path);
         XdrR rep2=rpc.call(PROG_MNT,3,1,a2,st);
         uint32_t st2; if(!rep2.u32(st2)||st2!=0) die("MNT2 refused");
@@ -282,7 +285,7 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
 }
 
 int main(int argc, char** argv){
-    Ctx c; c.host="127.0.0.1"; c.port=2049; c.export_path="/"; c.threads=4; c.points=8;
+    Ctx c; c.host="127.0.0.1"; c.port=2049; c.mount_port=0; c.export_path="/"; c.threads=4; c.points=8;
     c.profile="seq"; c.block=1024*1024; c.range=64ull*1024*1024; c.seed=0x51; c.verify=false; c.tag="nfs";
     std::string json_out;
     for(int i=1;i<argc;i++){

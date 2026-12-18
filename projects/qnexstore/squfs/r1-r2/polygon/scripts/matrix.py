@@ -16,10 +16,10 @@ def sh(cmd, timeout=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--iteration", required=True)
-    ap.add_argument("--host", default="<swarm000-lan-ip>")
-    ap.add_argument("--nfs-port", type=int, default=22049)
-    ap.add_argument("--smb-port", type=int, default=21445)
-    ap.add_argument("--iscsi-port", type=int, default=23260)
+    ap.add_argument("--host", default="127.0.0.1", help="target host as seen from ai.lan (127.0.0.1 = via reverse tunnel)")
+    ap.add_argument("--nfs-ports", default="22049,22050,22051")
+    ap.add_argument("--smb-ports", default="21445,21446,21447")
+    ap.add_argument("--iscsi-ports", default="23260,23261,23262")
     ap.add_argument("--points-per-cell", type=int, default=128)
     ap.add_argument("--threads", type=int, default=6)
     ap.add_argument("--range-mib", type=int, default=8)
@@ -35,9 +35,12 @@ def main():
 
     os.makedirs(args.outdir, exist_ok=True)
     cells = []
+    ports = {"nfs": [int(x) for x in args.nfs_ports.split(",")],
+             "cifs": [int(x) for x in args.smb_ports.split(",")],
+             "iscsi": [int(x) for x in args.iscsi_ports.split(",")]}
     for plane in ("nfs", "cifs", "iscsi"):
-        for prof in ("seq", "append", "rand", "backup"):
-            cells.append((plane, prof))
+        for pi, prof in enumerate(("seq", "append", "rand", "backup")):
+            cells.append((plane, prof, ports[plane][pi % len(ports[plane])]))
 
     stop = threading.Event()
     vmstat_path = os.path.join(args.outdir, f"vmstat-{args.tag}-it{args.iteration}.log")
@@ -60,21 +63,21 @@ def main():
 
     procs = []
     t0 = time.time()
-    for plane, prof in cells:
+    for plane, prof, port in cells:
         if plane == "nfs":
-            cmd = [os.path.join(args.bin, "nfs_load"), "--host", args.host, "--port", str(args.nfs_port),
+            cmd = [os.path.join(args.bin, "nfs_load"), "--host", args.host, "--port", str(port),
                    "--export", "/", "--threads", str(args.threads), "--points", str(args.points_per_cell),
                    "--profile", prof, "--block", str((args.block_kib if prof != 'rand' else args.rand_block_kib) * 1024),
                    "--range", str(args.range_mib * 1024 * 1024), "--tag", f"{args.tag}-it{args.iteration}-{plane}-{prof}",
                    "--json", os.path.join(args.outdir, f"{args.tag}-it{args.iteration}-{plane}-{prof}.json")]
         elif plane == "cifs":
-            cmd = [os.path.join(args.bin, "smb_load"), "--host", args.host, "--port", str(args.smb_port),
+            cmd = [os.path.join(args.bin, "smb_load"), "--host", args.host, "--port", str(port),
                    "--share", "polygon", "--threads", str(args.threads), "--points", str(args.points_per_cell),
                    "--profile", prof, "--block", str((args.block_kib if prof != 'rand' else args.rand_block_kib) * 1024),
                    "--range", str(args.range_mib * 1024 * 1024), "--tag", f"{args.tag}-it{args.iteration}-{plane}-{prof}",
                    "--json", os.path.join(args.outdir, f"{args.tag}-it{args.iteration}-{plane}-{prof}.json")]
         else:
-            cmd = [os.path.join(args.bin, "iscsi_load"), "--host", args.host, "--port", str(args.iscsi_port),
+            cmd = [os.path.join(args.bin, "iscsi_load"), "--host", args.host, "--port", str(port),
                    "--threads", str(args.threads), "--points", str(args.points_per_cell),
                    "--profile", prof, "--block", str((args.block_kib if prof != 'rand' else args.rand_block_kib) * 1024),
                    "--window-blocks", str(args.window_mib * 2048), "--tag", f"{args.tag}-it{args.iteration}-{plane}-{prof}",
@@ -82,10 +85,10 @@ def main():
         if args.verify:
             cmd.append("--verify")
         lp = open(os.path.join(args.outdir, f"{args.tag}-it{args.iteration}-{plane}-{prof}.out.log"), "w")
-        procs.append((plane, prof, subprocess.Popen(cmd, stdout=lp, stderr=subprocess.STDOUT), lp))
+        procs.append((plane, prof, port, subprocess.Popen(cmd, stdout=lp, stderr=subprocess.STDOUT), lp))
 
     results = {}
-    for plane, prof, p, lp in procs:
+    for plane, prof, port, p, lp in procs:
         p.wait()
         lp.close()
         jf = os.path.join(args.outdir, f"{args.tag}-it{args.iteration}-{plane}-{prof}.json")
