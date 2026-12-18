@@ -9,7 +9,7 @@ LIB_OBJS := $(BUILD)/squfs_crypto.o $(BUILD)/squfs_image.o $(BUILD)/squfs_wal.o 
             $(BUILD)/squfs_meta.o $(BUILD)/squfs_bitmap.o $(BUILD)/squfs_inode.o \
             $(BUILD)/squfs_dir.o $(BUILD)/squfs_fs.o $(BUILD)/squfs_qmem.o \
             $(BUILD)/squfs_net.o $(BUILD)/squfs_scsi.o $(BUILD)/squfs_target_iscsi.o \
-            $(BUILD)/squfs_nfsd.o $(BUILD)/squfs_cas.o $(BUILD)/squfs_snap.o
+            $(BUILD)/squfs_nfsd.o $(BUILD)/squfs_cas.o $(BUILD)/squfs_snap.o $(BUILD)/squfs_rep.o
 BINS     := $(BUILD)/squfs $(BUILD)/squfs-probe $(BUILD)/squfs-verify $(BUILD)/squfs-target $(BUILD)/squfs-nfsd
 TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $(BUILD)/test_superblock \
             $(BUILD)/test_wal_crash $(BUILD)/test_corruption $(BUILD)/test_probe \
@@ -20,7 +20,7 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
             $(BUILD)/test_torus_tele $(BUILD)/test_cas $(BUILD)/test_cas_hardening \
             $(BUILD)/test_vfs_extentmap $(BUILD)/test_vfs_hash $(BUILD)/test_vfs_statfs \
             $(BUILD)/test_snap $(BUILD)/test_snap_crash $(BUILD)/test_snap_gc $(BUILD)/test_meta_fuzz \
-            $(BUILD)/test_qmem_kmod_diff $(BUILD)/test_qmem_kmod_lifecycle
+            $(BUILD)/test_qmem_kmod_diff $(BUILD)/test_qmem_kmod_lifecycle $(BUILD)/test_rep_fencing
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 # TSan contour (ADR-117): every object linked into a TSan binary must be
@@ -30,7 +30,8 @@ DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 TSAN_BUILD    := $(BUILD)/tsan
 TSAN_CXXFLAGS := -fsanitize=thread -g -O1 -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -pthread
 TSAN_LIB_OBJS := $(LIB_OBJS:$(BUILD)/%=$(TSAN_BUILD)/%)
-TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target $(TSAN_BUILD)/test_snap_gc
+TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target $(TSAN_BUILD)/test_snap_gc \
+                 $(TSAN_BUILD)/test_rep_fencing
 DEPS         += $(TSAN_LIB_OBJS:.o=.d)
 
 .PHONY: all clean test kmod tsan
