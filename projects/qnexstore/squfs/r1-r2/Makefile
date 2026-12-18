@@ -79,6 +79,13 @@ $(TSAN_BUILD)/test_%: tests/test_%.cpp $(TSAN_LIB_OBJS) | $(TSAN_BUILD)
 # TSan contour (ADR-117): instrumented multithreaded targets for run-tsan.sh.
 tsan: $(TSAN_TESTS)
 
+# RW VFS wave (autonomous rwvfs): user-space model tests for the squfs_rw
+# kernel write path. Additive block: the existing pattern rule builds the
+# binaries, `all` only gains the prerequisites here.
+RW_TESTS := $(BUILD)/test_vfs_rw_alloc $(BUILD)/test_vfs_rw_rename \
+            $(BUILD)/test_vfs_rw_truncate $(BUILD)/test_vfs_rw_write
+all: $(RW_TESTS)
+
 kmod:
 	$(MAKE) -C kmod
 

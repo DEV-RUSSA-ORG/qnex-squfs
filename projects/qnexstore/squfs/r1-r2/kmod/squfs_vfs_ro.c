@@ -206,24 +206,66 @@ static u32 squfs_crc32c(const void *data, size_t len)
 	return ~crc;
 }
 
-/* SECDED-32 column parity — identical to squfs::secded32_encode. */
+/* SECDED-32: Hamming(39,32) per 32-bit little-endian word, XOR-folded over
+ * the body — bit-for-bit port of squfs::secded_encode/secded_block_fold
+ * (src/squfs_crypto.cpp; ADR c2c6a98 replaced the legacy byte-parity fold).
+ * The on-disk `secded` byte is the fold of the per-word code bytes stored in
+ * secded_words[]; equality of the fold is the fast reject, CRC32C +
+ * Streebog-256 over [0..160) are the strong checks. */
+static int squfs_parity32(u32 v)
+{
+	v ^= v >> 16;
+	v ^= v >> 8;
+	v ^= v >> 4;
+	v ^= v >> 2;
+	v ^= v >> 1;
+	return v & 1;
+}
+
+/* 1-based codeword position of data bit i, skipping check positions 1,2,4,8,16,32. */
+static int squfs_secded_data_position(int i)
+{
+	int pos = i + 1;
+	int k;
+
+	for (k = 0; k < 6; k++)
+		if ((1 << k) <= pos)
+			pos++;
+	return pos;
+}
+
+static u8 squfs_secded_encode_word(u32 data)
+{
+	u8 check6 = 0;
+	int ov;
+	int i, j;
+
+	for (j = 0; j < 6; j++) {
+		int par = 0;
+
+		for (i = 0; i < 32; i++)
+			if (squfs_secded_data_position(i) & (1 << j))
+				par ^= (data >> i) & 1;
+		check6 |= (u8)(par << j);
+	}
+	ov = squfs_parity32(data);
+	for (j = 0; j < 6; j++)
+		ov ^= (check6 >> j) & 1;
+	return (u8)(check6 | (ov << 6));
+}
+
 static u8 squfs_secded32_encode(const u8 *data, size_t len)
 {
-	u8 col_parity = 0, overall = 0;
-	size_t i;
-	int b;
+	u8 fold = 0;
+	size_t w;
 
-	for (i = 0; i < len; i++) {
-		u8 v = data[i];
+	for (w = 0; w < len / 4; w++) {
+		u32 v;
 
-		overall ^= v;
-		for (b = 0; b < 7; b++)
-			if ((v >> b) & 1)
-				col_parity ^= (u8)(1u << b);
+		memcpy(&v, data + 4 * w, 4);
+		fold ^= squfs_secded_encode_word(v);
 	}
-	for (b = 0; b < 8; b++)
-		col_parity ^= ((overall >> b) & 1) ? 0x80 : 0;
-	return col_parity;
+	return fold;
 }
 
 /* Raw kernel Streebog-256 one-shot (canonical RFC 6986 byte order). */
