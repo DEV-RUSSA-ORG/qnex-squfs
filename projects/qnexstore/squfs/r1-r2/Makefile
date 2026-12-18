@@ -28,11 +28,12 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
 
 # ЭТАП 5 (autonomous stage5), task a: domain access graph D0..D7 — isolated
 # access contexts over volumes/extents with explicit one-way bridges (ADR-121).
-STAGE5_OBJS  := $(BUILD)/squfs_domains.o
+# task b: REST gateway (HTTP/JSON over CLI semantics, embedded mini-server).
+STAGE5_OBJS  := $(BUILD)/squfs_domains.o $(BUILD)/squfs_rest.o
 LIB_OBJS     += $(STAGE5_OBJS)
-STAGE5_TESTS := $(BUILD)/test_domains
+STAGE5_TESTS := $(BUILD)/test_domains $(BUILD)/test_rest
 TESTS        += $(STAGE5_TESTS)
-all: $(STAGE5_TESTS)
+all: $(STAGE5_TESTS) $(BUILD)/squfs-rest
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 # TSan contour (ADR-117): every object linked into a TSan binary must be
@@ -45,6 +46,9 @@ TSAN_LIB_OBJS := $(LIB_OBJS:$(BUILD)/%=$(TSAN_BUILD)/%)
 TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target $(TSAN_BUILD)/test_snap_gc \
                  $(TSAN_BUILD)/test_smbd \
                  $(TSAN_BUILD)/test_rep_fencing $(TSAN_BUILD)/test_pqc $(TSAN_BUILD)/test_split_brain
+# task b: the REST gateway server is factually multithreaded (thread per
+# connection) -> mandatory TSan contour target (ADR-117).
+TSAN_TESTS    += $(TSAN_BUILD)/test_rest
 DEPS         += $(TSAN_LIB_OBJS:.o=.d)
 
 .PHONY: all clean test kmod tsan
@@ -77,6 +81,10 @@ $(BUILD)/squfs-nfsd: src/squfs_nfsd_main.cpp $(LIB_OBJS) | $(BUILD)
 
 # ЭТАП 3 (stage3): SMB2.1 userspace Front-End gateway (MS-SMB2, ADR-119).
 $(BUILD)/squfs-smbd: src/squfs_smbd_main.cpp $(LIB_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
+
+# ЭТАП 5 (task b): embedded REST gateway daemon (squfs_rest, ADR-121).
+$(BUILD)/squfs-rest: src/squfs_rest_main.cpp $(LIB_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
 
 $(BUILD)/test_%: tests/test_%.cpp $(LIB_OBJS) | $(BUILD)
