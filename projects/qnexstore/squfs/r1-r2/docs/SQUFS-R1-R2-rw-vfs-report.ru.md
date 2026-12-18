@@ -97,25 +97,40 @@ lockdep). Поддержан KEEP_KERNEL_CACHE для быстрых итера�
 
 TBD — обновляется по завершении прогона.
 
-## 6. Найдено и исправлено в ходе прогонов (саморевью + ВМ-итерации)
+## 6. Найдено и исправлено в ходе прогонов (саморевью + ВМ-итерации v5–v28)
 
 1. **struct squfs_wal_header без packed** (`dab3afa`, критично): u32 `type`
    @394 невыровнен → компилятор раздувал struct до 8200 байт, `secded_words`
    съезжал на 402 — ядерные WAL-заголовки писались бы не по формату. Вскрыто
    кросс-проверкой kernel-seal → user-space validate (validate=0); после packed
    + static asserts — byte-identical.
-2. Self-deadlock: `squfs_fill_page` брала meta_lock повторно из write_begin (`e0bee1b`).
-3. Writeback-гонка: writepage разносил read-merge-WAL по двум секциям — потеря
-   обновлений при конкурентной записи страниц одного экстента; сведено в одну
-   критическую секцию (`e0bee1b`).
-4. write_begin: страница не разблокировалась на error-paths перед put_page (`2f118c0`).
-5. Вставка в lazy-format квант каталога не инициализировала заголовок QNXDIR01 (`281d5d1`).
-6. rmdir не уменьшал nlink родителя (`3852984`).
-7. VM-init: umount/sync перед SysRq смывали бы fsync-матрицу (`c793c5e`);
-   разрыв primary SB перенесён в тело [0..160) (`57d889e`); +x на скриптах
-   (`cf19a04`); образ 56MiB под loop@offset geometry (`f4c9242`).
-8. Итер.1: стадия 3 упала на Permission denied (exec-биты) — см. п.7.
-9. Итер.2: mount-отказ BAD_GEOMETRY (32MiB образ на bdev 56MiB) — см. п.7.
+2. **mark_buffer_dirty без set_buffer_uptodate** (`d817784`): WARN в
+   mark_buffer_dirty под panic_on_warn убивал ядро на первом же коммите
+   (iter.5: 56 паник-ребутов).
+3. **.drop_inode = generic_delete_inode** (`7f2685c`, критично): inode
+   эвиктился при КАЖДОМ last-close, page cache умирал с inode, повторное
+   открытие читало с диска нули (write mapping != read mapping, same ino;
+   поймано трассировкой). NULL → generic_drop_inode (drop при nlink==0).
+4. **squfs_dev_flush → blkdev_issue_flush** (`b54e0e4`, критично): канон
+   fdatasync user-space WAL; sync_blockdev(loop0) останавливался на page-cache
+   /dev/vda — WAL-коммиты после последнего sync терялись при SysRq (iter.20:
+   post-sync namespace-операции испарились).
+5. **rmdir всегда release'ит inode каталога** (`caa6569`): nlink дрейфует >1
+   из-за rev1-rename; условие nlink==0 теряло inode+экстент (verify:
+   13 used вместо 12, утечка экстента 15).
+6. Self-deadlock fill_page (`e0bee1b`); writepage-гонка на одном экстенте
+   (`e0bee1b`); unlock_page на error-paths write_begin (`2f118c0`);
+   lazy-format заголовок QNXDIR01 (`281d5d1`).
+7. VM-init: umount/sync перед SysRq разрушали бы матрицу (`c793c5e`); busybox
+   dd без conv=fdatasync (`f0a86ba`); busybox-static без fsync-апплета —
+   маркер до единого sync (`30fe0cb`); writeback-таймеры отключены для
+   детерминизма матрицы (`0f9d89e`); различимая матрица — seed-99 паттерн,
+   assert «контент НЕ совпал» вместо «нулей» (переработанные экстенты
+   содержат stale-данные, сверка с нулями неразличима — `0d96dbd`, `6ed1602`);
+   разрыв primary SB в теле [0..160) (`57d889e`); +x скриптов (`cf19a04`);
+   geometry loop@offset 56MiB (`f4c9242`); stage-1 tar idempotent (`71152bb`).
+8. Итерации без кода: v6 exec-бит, v7/8 busybox-семантика mv/dd, v18 обрыв
+   tar-конвейера, v19 fsync-апплет отсутствует.
 
 ## 7. Коммиты (ветка squfs-autonomous-rwvfs, база ccedd46)
 
