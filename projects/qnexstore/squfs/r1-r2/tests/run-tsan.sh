@@ -12,7 +12,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 IMAGE="localhost/squfs-r1r2-builder:debian12"
-TSAN_TARGETS="${TSAN_TARGETS:-test_cas_hardening test_iscsi_target test_snap_gc}"
+TSAN_TARGETS="${TSAN_TARGETS:-test_cas_hardening test_iscsi_target test_snap_gc test_smbd}"
 TSAN_OPTIONS="${TSAN_OPTIONS:-halt_on_error=1 second_deadlock_stack=1 report_bugs=1 history_size=7}"
 SECOPTS="--security-opt seccomp=unconfined"
 

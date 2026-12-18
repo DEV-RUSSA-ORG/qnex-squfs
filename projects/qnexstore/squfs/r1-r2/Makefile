@@ -9,14 +9,14 @@ LIB_OBJS := $(BUILD)/squfs_crypto.o $(BUILD)/squfs_image.o $(BUILD)/squfs_wal.o 
             $(BUILD)/squfs_meta.o $(BUILD)/squfs_bitmap.o $(BUILD)/squfs_inode.o \
             $(BUILD)/squfs_dir.o $(BUILD)/squfs_fs.o $(BUILD)/squfs_qmem.o \
             $(BUILD)/squfs_net.o $(BUILD)/squfs_scsi.o $(BUILD)/squfs_target_iscsi.o \
-            $(BUILD)/squfs_nfsd.o $(BUILD)/squfs_cas.o $(BUILD)/squfs_snap.o
-BINS     := $(BUILD)/squfs $(BUILD)/squfs-probe $(BUILD)/squfs-verify $(BUILD)/squfs-target $(BUILD)/squfs-nfsd
+            $(BUILD)/squfs_nfsd.o $(BUILD)/squfs_smbd.o $(BUILD)/squfs_cas.o $(BUILD)/squfs_snap.o
+BINS     := $(BUILD)/squfs $(BUILD)/squfs-probe $(BUILD)/squfs-verify $(BUILD)/squfs-target $(BUILD)/squfs-nfsd $(BUILD)/squfs-smbd
 TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $(BUILD)/test_superblock \
             $(BUILD)/test_wal_crash $(BUILD)/test_corruption $(BUILD)/test_probe \
             $(BUILD)/test_abi_negotiation $(BUILD)/test_qnex_kernel $(BUILD)/test_wal_vm \
             $(BUILD)/test_bitmap $(BUILD)/test_inode $(BUILD)/test_dir \
             $(BUILD)/test_namespace $(BUILD)/test_wal_ns_crash $(BUILD)/test_qmem_gf2 \
-            $(BUILD)/test_scsi_engine $(BUILD)/test_iscsi_target $(BUILD)/test_nfsd \
+            $(BUILD)/test_scsi_engine $(BUILD)/test_iscsi_target $(BUILD)/test_nfsd $(BUILD)/test_smbd \
             $(BUILD)/test_torus_tele $(BUILD)/test_cas $(BUILD)/test_cas_hardening \
             $(BUILD)/test_vfs_extentmap $(BUILD)/test_vfs_hash $(BUILD)/test_vfs_statfs \
             $(BUILD)/test_snap $(BUILD)/test_snap_crash $(BUILD)/test_snap_gc $(BUILD)/test_meta_fuzz \
@@ -30,7 +30,8 @@ DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 TSAN_BUILD    := $(BUILD)/tsan
 TSAN_CXXFLAGS := -fsanitize=thread -g -O1 -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -pthread
 TSAN_LIB_OBJS := $(LIB_OBJS:$(BUILD)/%=$(TSAN_BUILD)/%)
-TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target $(TSAN_BUILD)/test_snap_gc
+TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target $(TSAN_BUILD)/test_snap_gc \
+                 $(TSAN_BUILD)/test_smbd
 DEPS         += $(TSAN_LIB_OBJS:.o=.d)
 
 .PHONY: all clean test kmod tsan
@@ -59,6 +60,10 @@ $(BUILD)/squfs-target: src/squfs_target_main.cpp $(LIB_OBJS) | $(BUILD)
 
 # ЭТАП 3 (agent-28): NFSv3 userspace Front-End gateway (RFC 1813 + MOUNTv3).
 $(BUILD)/squfs-nfsd: src/squfs_nfsd_main.cpp $(LIB_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
+
+# ЭТАП 3 (stage3): SMB2.1 userspace Front-End gateway (MS-SMB2, ADR-119).
+$(BUILD)/squfs-smbd: src/squfs_smbd_main.cpp $(LIB_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
 
 $(BUILD)/test_%: tests/test_%.cpp $(LIB_OBJS) | $(BUILD)
