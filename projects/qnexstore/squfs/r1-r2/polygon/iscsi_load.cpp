@@ -52,7 +52,8 @@ static int write_full_to(int fd, const void* buf, size_t n, int ms){
 }
 
 constexpr uint8_t SCSI_OP_READ_CAPACITY_10=0x25, SCSI_OP_WRITE_10=0x2A,
-                  SCSI_OP_READ_10=0x28, SCSI_OP_SYNCHRONIZE_CACHE=0x35;
+                  SCSI_OP_READ_10=0x28, SCSI_OP_SYNCHRONIZE_CACHE=0x35,
+                  SCSI_OP_SERVICE_ACTION_IN_16=0x9E;
 constexpr uint8_t SCSI_ST_GOOD=0;
 
 static uint64_t matrix_word(uint64_t off, uint32_t s){
@@ -141,8 +142,17 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
     cdb[0]=SCSI_OP_READ_CAPACITY_10;
     std::vector<uint8_t> r;
     if(ini.scsi(cdb,nullptr,0,r)!=SCSI_ST_GOOD||r.size()!=8){ S.errors++; return; }
-    const uint32_t last=((uint32_t)r[0]<<24)|((uint32_t)r[1]<<16)|((uint32_t)r[2]<<8)|r[3];
-    const uint32_t total=last+1;
+    uint32_t last=((uint32_t)r[0]<<24)|((uint32_t)r[1]<<16)|((uint32_t)r[2]<<8)|r[3];
+    uint64_t total;
+    if(last==0xFFFFFFFFu){ // LUN > 2 TiB: READ CAPACITY(16)
+        std::memset(cdb,0,16);
+        cdb[0]=SCSI_OP_SERVICE_ACTION_IN_16; cdb[1]=0x10; cdb[13]=32;
+        std::vector<uint8_t> r16;
+        if(ini.scsi(cdb,nullptr,0,r16)!=SCSI_ST_GOOD||r16.size()<12){ S.errors++; return; }
+        uint64_t last16=0;
+        for(int i=0;i<8;i++) last16=(last16<<8)|r16[i];
+        total=last16+1;
+    } else total=uint64_t(last)+1;
     const uint32_t nblk=c.block/512;
     if(c.block==0||c.block%512||nblk==0||nblk>65535) die("--block must be 512..33423360, multiple of 512");
     const uint64_t guard=655360/512; // SQUFS01 metadata region (superblocks+WAL) in LBAs

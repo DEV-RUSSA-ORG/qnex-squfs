@@ -48,7 +48,8 @@ static int write_full_to(int fd, const void* buf, size_t n, int ms){
 
 constexpr uint32_t BLK=512;
 constexpr uint8_t SCSI_OP_READ_CAPACITY_10=0x25, SCSI_OP_WRITE_10=0x2A,
-                  SCSI_OP_READ_10=0x28, SCSI_OP_SYNCHRONIZE_CACHE=0x35;
+                  SCSI_OP_READ_10=0x28, SCSI_OP_SYNCHRONIZE_CACHE=0x35,
+                  SCSI_OP_SERVICE_ACTION_IN_16=0x9E;
 constexpr uint8_t SCSI_ST_GOOD=0;
 
 static void fill_qtafs_pattern(std::vector<uint8_t>& w, uint64_t base_lba, uint32_t nblk, uint64_t s){
@@ -135,11 +136,20 @@ int main(int argc, char** argv){
     cdb[0]=SCSI_OP_READ_CAPACITY_10;
     std::vector<uint8_t> r;
     if(ini.scsi(cdb,nullptr,0,r)!=SCSI_ST_GOOD||r.size()!=8) die("read_capacity");
-    const uint32_t last=((uint32_t)r[0]<<24)|((uint32_t)r[1]<<16)|((uint32_t)r[2]<<8)|r[3];
+    uint32_t last=((uint32_t)r[0]<<24)|((uint32_t)r[1]<<16)|((uint32_t)r[2]<<8)|r[3];
     const uint32_t blksz=((uint32_t)r[4]<<24)|((uint32_t)r[5]<<16)|((uint32_t)r[6]<<8)|r[7];
     if(blksz!=BLK) die("block size != 512");
-    if(last<64) die("LUN too small");
-    const uint32_t total_blocks=last+1;
+    uint64_t total_blocks;
+    if(last==0xFFFFFFFFu){
+        std::memset(cdb,0,16);
+        cdb[0]=SCSI_OP_SERVICE_ACTION_IN_16; cdb[1]=0x10; cdb[13]=32;
+        std::vector<uint8_t> r16;
+        if(ini.scsi(cdb,nullptr,0,r16)!=SCSI_ST_GOOD||r16.size()<12) die("read_capacity16");
+        uint64_t last16=0;
+        for(int i=0;i<8;i++) last16=(last16<<8)|r16[i];
+        total_blocks=last16+1;
+    } else total_blocks=uint64_t(last)+1;
+    if(total_blocks<64) die("LUN too small");
 
     uint64_t bytes=0; int errors=0, mismatches=0;
     auto t0=std::chrono::steady_clock::now();

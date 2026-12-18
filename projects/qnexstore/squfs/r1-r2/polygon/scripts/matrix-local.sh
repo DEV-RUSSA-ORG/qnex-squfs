@@ -1,0 +1,69 @@
+#!/bin/bash
+# polygon matrix runner (stage7) — plane-sequential batches.
+# Avoids the 12-process spawn burst: 4 cells per plane, staggered starts,
+# parent waits per plane. Same 512x3x4 totals (points-per-cell * 4 profiles
+# * 3 planes = 1536 point instances = 512 logical sessions per plane).
+# Usage: matrix-local.sh --iteration N --tag SL --host H --bin DIR --outdir DIR
+#        --nfs-ports L --smb-ports L --iscsi-ports L --points-per-cell P
+#        --threads T --range-mib M --window-mib W [--verify] [--only nfs|cifs|iscsi]
+set -u
+ITER=1; TAG=SL; HOST=<swarm000-lan-ip>; BIN=$HOME/squfs-stage7/bin; OUT=$HOME/squfs-stage7/run
+NFS_PORTS=22049; SMB_PORTS=21445; ISCSI_PORTS=23260; PPC=128; THREADS=6; RMIB=2; WMIB=8; VERIFY=; ONLY=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --iteration) ITER=$2; shift 2;; --tag) TAG=$2; shift 2;; --host) HOST=$2; shift 2;;
+    --bin) BIN=$2; shift 2;; --outdir) OUT=$2; shift 2;;
+    --nfs-ports) NFS_PORTS=$2; shift 2;; --smb-ports) SMB_PORTS=$2; shift 2;; --iscsi-ports) ISCSI_PORTS=$2; shift 2;;
+    --points-per-cell) PPC=$2; shift 2;; --threads) THREADS=$2; shift 2;;
+    --range-mib) RMIB=$2; shift 2;; --window-mib) WMIB=$2; shift 2;;
+    --verify) VERIFY=--verify; shift;; --only) ONLY=$2; shift 2;;
+    *) echo "unknown arg $1"; exit 2;;
+  esac
+done
+mkdir -p "$OUT"
+PROFS="seq append rand backup"
+pick() { # $1=comma list $2=idx0 -> element idx mod len
+  local IFS=,; local arr=($1); local n=${#arr[@]}
+  echo "${arr[$(( $2 % n ))]}"
+}
+run_plane() {
+  local plane=$1 ports=$2; shift 2
+  echo "== plane $plane ports=$ports iter=$ITER"
+  local pids=() i=0 prof port
+  for prof in $PROFS; do
+    port=$(pick "$ports" $i)
+    local json="$OUT/$TAG-it$ITER-$plane-$prof.json"
+    local out="$OUT/$TAG-it$ITER-$plane-$prof.out.log"
+    case $plane in
+      nfs) "$BIN/nfs_load" --host "$HOST" --port "$port" --export / --threads "$THREADS" --points "$PPC" \
+             --profile "$prof" --block $([ "$prof" = rand ] && echo 4096 || echo 1048576) \
+             --range $((RMIB*1024*1024)) --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
+      cifs) "$BIN/smb_load" --host "$HOST" --port "$port" --share polygon --threads "$THREADS" --points "$PPC" \
+             --profile "$prof" --block $([ "$prof" = rand ] && echo 4096 || echo 1048576) \
+             --range $((RMIB*1024*1024)) --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
+      iscsi) "$BIN/iscsi_load" --host "$HOST" --port "$port" --threads "$THREADS" --points "$PPC" \
+             --profile "$prof" --block $([ "$prof" = rand ] && echo 4096 || echo 1048576) \
+             --window-blocks $((WMIB*2048)) --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
+    esac
+    pids+=($!)
+    i=$((i+1))
+    sleep 1
+  done
+  local rc=0
+  for p in "${pids[@]}"; do wait "$p" || rc=1; done
+  for prof in $PROFS; do
+    [ -f "$OUT/$TAG-it$ITER-$plane-$prof.json" ] && cat "$OUT/$TAG-it$ITER-$plane-$prof.json" || { echo "{\"plane\":\"$plane\",\"prof\":\"$prof\",\"error\":\"no-json\"}"; rc=1; }
+  done
+  return $rc
+}
+T0=$(date +%s)
+for plane in nfs cifs iscsi; do
+  [ -n "$ONLY" ] && [ "$ONLY" != "$plane" ] && continue
+  case $plane in
+    nfs) run_plane nfs "$NFS_PORTS";;
+    cifs) run_plane cifs "$SMB_PORTS";;
+    iscsi) run_plane iscsi "$ISCSI_PORTS";;
+  esac
+done
+T1=$(date +%s)
+echo "== matrix iter=$ITER tag=$TAG wall=$((T1-T0))s"

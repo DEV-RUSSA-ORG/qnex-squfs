@@ -19,9 +19,13 @@ case "$CMD" in
     echo "contour pid=$(cat "$RUN/contour.pid")"
     ;;
   stop)
-    [ -f "$RUN/contour.pid" ] && kill -TERM "$(cat "$RUN/contour.pid")" 2>/dev/null
-    rm -f "$RUN/contour.pid" "$RUN/nfsd.pid" "$RUN/smbd.pid" "$RUN/iscsi.pid"
-    echo "contour stopped (tmpfs left mounted until reboot; umount manually if needed)"
+    touch "$RUN/shutdown"
+    sleep 4
+    if [ -f "$RUN/contour.pid" ] && kill -0 "$(cat "$RUN/contour.pid")" 2>/dev/null; then
+      kill -TERM "$(cat "$RUN/contour.pid")" 2>/dev/null
+      rm -f "$RUN/contour.pid"
+    fi
+    echo "contour stopped (tmpfs and mount ns released with the body)"
     ;;
   status)
     for n in contour nfsd smbd iscsi; do
