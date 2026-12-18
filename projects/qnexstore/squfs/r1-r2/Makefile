@@ -31,9 +31,12 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
 # task b: REST gateway (HTTP/JSON over CLI semantics, embedded mini-server).
 # task c: gRPC contract — idl/squfs.proto + checked-in codegen stub (no
 # protobuf toolchain in the container; ADR-121 sec. gRPC).
-STAGE5_OBJS  := $(BUILD)/squfs_domains.o $(BUILD)/squfs_rest.o $(BUILD)/squfs_grpc_stub.o
+# task d: Prometheus metrics registry + /metrics on the REST gateway.
+STAGE5_OBJS  := $(BUILD)/squfs_domains.o $(BUILD)/squfs_rest.o $(BUILD)/squfs_grpc_stub.o \
+                $(BUILD)/squfs_metrics.o
 LIB_OBJS     += $(STAGE5_OBJS)
-STAGE5_TESTS := $(BUILD)/test_domains $(BUILD)/test_rest $(BUILD)/test_grpc_stub
+STAGE5_TESTS := $(BUILD)/test_domains $(BUILD)/test_rest $(BUILD)/test_grpc_stub \
+                $(BUILD)/test_metrics
 TESTS        += $(STAGE5_TESTS)
 all: $(STAGE5_TESTS) $(BUILD)/squfs-rest
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
@@ -50,7 +53,9 @@ TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_targe
                  $(TSAN_BUILD)/test_rep_fencing $(TSAN_BUILD)/test_pqc $(TSAN_BUILD)/test_split_brain
 # task b: the REST gateway server is factually multithreaded (thread per
 # connection) -> mandatory TSan contour target (ADR-117).
-TSAN_TESTS    += $(TSAN_BUILD)/test_rest
+# task d: the metrics registry is shared across the server's connection
+# threads -> TSan contour target as well.
+TSAN_TESTS    += $(TSAN_BUILD)/test_rest $(TSAN_BUILD)/test_metrics
 DEPS         += $(TSAN_LIB_OBJS:.o=.d)
 
 .PHONY: all clean test kmod tsan

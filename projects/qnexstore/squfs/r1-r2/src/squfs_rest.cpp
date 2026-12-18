@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cctype>
+#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -640,12 +641,36 @@ RestResponse RestServer::err_json(int status, const std::string& msg, int eno) c
 }
 
 RestResponse RestServer::handle(const RestRequest& req) {
-    if (req.path.empty() || req.path[0] != '/') return err_json(400, "bad path");
-    return route(req);
+    const auto t0 = std::chrono::steady_clock::now();
+    RestResponse resp = route(req);
+    if (metrics_ != nullptr) {
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - t0)
+                            .count();
+        std::string err;
+        metrics_->counter_add("squfs_rest_ops_total", 1, err);
+        metrics_->histogram_observe("squfs_rest_latency_ms", static_cast<uint64_t>(ms), err);
+        if (resp.status >= 400) metrics_->counter_add("squfs_rest_errors_total", 1, err);
+        auto segs = split_path(req.path);
+        if (!segs.empty() && segs[0] != "metrics") {
+            const std::string rname = segs.size() > 1 ? segs[1] : segs[0];
+            metrics_->counter_add("squfs_rest_ops_" + rname + "_total", 1, err);
+        }
+    }
+    return resp;
 }
 
 RestResponse RestServer::route(const RestRequest& req) {
     auto segs = split_path(req.path);
+    // ----------------------------------------------------- /metrics ----
+    if (segs.size() == 1 && segs[0] == "metrics") {
+        if (req.method != "GET") return err_json(405, "method not allowed");
+        if (metrics_ == nullptr) return err_json(404, "metrics registry not attached");
+        RestResponse r;
+        r.content_type = "text/plain; version=0.0.4; charset=utf-8";
+        r.body = metrics_->scrape();
+        return r;
+    }
     if (segs.empty() || segs[0] != "v1") return err_json(404, "unknown route");
     auto qget = [&](const char* k) -> std::string {
         auto it = req.query.find(k);
@@ -702,6 +727,10 @@ RestResponse RestServer::route(const RestRequest& req) {
             }
             ::closedir(d);
             std::sort(names.begin(), names.end());
+            if (metrics_ != nullptr) {
+                std::string merr;
+                metrics_->gauge_set("squfs_volumes_total", static_cast<int64_t>(names.size()), merr);
+            }
             std::string body = "{\"ok\":true,\"volumes\":[";
             bool first = true;
             for (const auto& n : names) {
@@ -884,6 +913,11 @@ RestResponse RestServer::route(const RestRequest& req) {
             std::vector<SnapInfo> list;
             int rc = s.fs->snapshot_list(list);
             if (rc != 0) return err_json(errno_status(-rc), "snapshot list failed", -rc);
+            if (metrics_ != nullptr) {
+                std::string merr;
+                metrics_->gauge_set("squfs_snapshots_" + name + "_total",
+                                    static_cast<int64_t>(list.size()), merr);
+            }
             std::string body = "{\"ok\":true,\"snapshots\":[";
             bool first = true;
             for (const auto& si : list) {
@@ -969,6 +1003,10 @@ RestResponse RestServer::route(const RestRequest& req) {
             std::vector<uint8_t> wire;
             if (mtele_serialize(wire, man, err) != 0)
                 return err_json(500, "serialize failed: " + err);
+            if (metrics_ != nullptr) {
+                std::string merr;
+                metrics_from_cas_store(*metrics_, cas, 0, merr);
+            }
             // Self-contained bundle: the manifest references CAS addresses;
             // ship every non-stub payload so an import can rebuild the store.
             std::map<std::string, const CasAddr*> uniq;
@@ -1069,6 +1107,13 @@ RestResponse RestServer::route(const RestRequest& req) {
         static uint32_t n_param = 0;
         std::lock_guard<std::mutex> lk(rep_mu);
         if (req.method == "GET") {
+            if (metrics_ != nullptr) {
+                std::string merr;
+                metrics_->gauge_set("squfs_rep_members", static_cast<int64_t>(group.size()), merr);
+                metrics_->gauge_set("squfs_rep_quorum", static_cast<int64_t>(group.quorum()), merr);
+                metrics_->gauge_set("squfs_rep_membership_epoch",
+                                    static_cast<int64_t>(group.membership_epoch()), merr);
+            }
             std::string body = "{\"ok\":true,\"configured\":";
             body += configured ? "true" : "false";
             if (configured) {
@@ -1159,6 +1204,13 @@ RestResponse RestServer::route(const RestRequest& req) {
                     out = es.current();
                 }
                 if (rc != 0) return err_json(errno_status(-rc), "epoch op failed", -rc);
+                if (metrics_ != nullptr) {
+                    std::string merr;
+                    metrics_->gauge_set("squfs_rep_epoch_term",
+                                        static_cast<int64_t>(out.term), merr);
+                    metrics_->gauge_set("squfs_rep_epoch_counter",
+                                        static_cast<int64_t>(out.counter), merr);
+                }
                 char eb[48];
                 epoch_format(out, eb);
                 return ok_status(eb);

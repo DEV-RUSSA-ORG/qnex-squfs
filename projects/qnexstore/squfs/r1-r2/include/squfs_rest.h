@@ -25,6 +25,7 @@
 //   GET    /v1/rep                     group status (members/quorum/epoch)
 //   POST   /v1/rep  {op:configure|join|leave|epoch_next|epoch_bump_term,...}
 #pragma once
+#include "squfs_metrics.h"
 #include <atomic>
 #include <cstdint>
 #include <map>
@@ -63,9 +64,13 @@ public:
     // port via port(). -errno on failure.
     int start(uint16_t port, std::string& err);
     void stop();
-    bool running() const { return running_; }
+    bool running() const { return running_.load(); }
     uint16_t port() const { return port_; }
     std::string base_url() const; // "http://127.0.0.1:<port>"
+
+    // Attach a metrics registry: GET /metrics exposes Prometheus text output
+    // and every request records op counters + a latency histogram (task d).
+    void attach_metrics(MetricsRegistry* reg) { metrics_ = reg; }
 
     // In-process dispatch; also the single entry point of the socket server.
     RestResponse handle(const RestRequest& req);
@@ -89,6 +94,7 @@ private:
     std::vector<std::thread> conn_ths_;
     std::map<std::string, std::shared_ptr<std::mutex>> vol_mus_;
     std::mutex vol_mus_mu_;
+    MetricsRegistry* metrics_ = nullptr;
 };
 
 } // namespace squfs
