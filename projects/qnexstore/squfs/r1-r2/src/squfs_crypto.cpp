@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "squfs_crypto.h"
+#include "squfs_accel.h"
 #include <gcrypt.h>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
-#if defined(__x86_64__) && defined(__SSE4_2__)
-#include <nmmintrin.h>
-#endif
 
 namespace squfs {
 
@@ -56,36 +54,13 @@ std::string hex_encode(const uint8_t* data, size_t len) {
     return s;
 }
 
+// CRC32C (WAL/superblock/control integrity, canon A.4.2) — ЭТАП 6: dispatches
+// through the accelerator plugin (NASM SSE4.2 path on x86_64, portable table
+// fallback elsewhere). The reference implementation lives in
+// squfs_accel_c.cpp; byte-exactness of the dispatch is gated by
+// tests/test_nasm_diff.
 uint32_t crc32c(const void* data, size_t len) {
-    const uint8_t* p = static_cast<const uint8_t*>(data);
-    uint32_t crc = 0xffffffffu;
-#if defined(__x86_64__) && defined(__SSE4_2__)
-    while (len >= 8) {
-        uint64_t v;
-        __builtin_memcpy(&v, p, 8);
-        crc = _mm_crc32_u64(crc, v);
-        p += 8; len -= 8;
-    }
-    while (len >= 4) {
-        uint32_t v;
-        __builtin_memcpy(&v, p, 4);
-        crc = _mm_crc32_u32(crc, v);
-        p += 4; len -= 4;
-    }
-    while (len--) crc = _mm_crc32_u8(crc, *p++);
-#else
-    static uint32_t table[256];
-    static std::once_flag once;
-    std::call_once(once, [] {
-        for (uint32_t i = 0; i < 256; ++i) {
-            uint32_t c = i;
-            for (int k = 0; k < 8; ++k) c = (c & 1) ? (0x82f63b78u ^ (c >> 1)) : (c >> 1);
-            table[i] = c;
-        }
-    });
-    while (len--) crc = table[(crc ^ *p++) & 0xff] ^ (crc >> 8);
-#endif
-    return ~crc;
+    return accel_crc32c(data, len);
 }
 
 namespace {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "squfs_cas.h"
+#include "squfs_accel.h"
 #include "squfs_crypto.h"
 #include <chrono>
 #include <cstring>
@@ -87,20 +88,20 @@ static bool is_xor_blocks(const uint8_t* d, size_t len, std::vector<uint8_t>& pa
         if (len % n_blocks != 0) continue;
         const size_t bs = len >> k;
         std::vector<uint8_t> bases((k + 1) * bs);
-        std::memcpy(bases.data(), d, bs); // A = block 0
+        accel_copy(bases.data(), d, bs); // A = block 0
         for (unsigned j = 0; j < k; ++j) {
             uint8_t* bj = bases.data() + (j + 1) * bs;
             const uint8_t* src = d + (size_t{1} << j) * bs;
-            for (size_t b = 0; b < bs; ++b) bj[b] = d[b] ^ src[b];
+            accel_xor_blocks(bj, d, src, bs);
         }
         std::vector<uint8_t> blk(bs);
         bool ok = true;
         for (size_t i = 1; i < n_blocks && ok; ++i) {
-            std::memcpy(blk.data(), d, bs);
+            accel_copy(blk.data(), d, bs);
             for (unsigned j = 0; j < k; ++j) {
                 if ((i >> j) & 1) {
                     const uint8_t* bj = bases.data() + (j + 1) * bs;
-                    for (size_t b = 0; b < bs; ++b) blk[b] ^= bj[b];
+                    accel_xor_blocks(blk.data(), blk.data(), bj, bs);
                 }
             }
             if (std::memcmp(blk.data(), d + i * bs, bs) != 0) ok = false;
@@ -141,14 +142,14 @@ static bool op_render(uint8_t kind, const std::vector<uint8_t>& payload,
         const size_t bs = data_len >> k;
         if (payload.size() != 1 + (k + 1) * bs) return false;
         const uint8_t* a = payload.data() + 1;
-        std::memcpy(out.data(), a, bs); // block 0 = A
+        accel_copy(out.data(), a, bs); // block 0 = A
         for (size_t i = 1; i < n_blocks; ++i) {
             uint8_t* dst = out.data() + i * bs;
-            std::memcpy(dst, a, bs); // every block starts from A
+            accel_copy(dst, a, bs); // every block starts from A
             for (size_t j = 0; j < k; ++j) {
                 if ((i >> j) & 1) {
                     const uint8_t* base = payload.data() + 1 + (j + 1) * bs;
-                    for (size_t b = 0; b < bs; ++b) dst[b] ^= base[b];
+                    accel_xor_blocks(dst, dst, base, bs);
                 }
             }
         }
