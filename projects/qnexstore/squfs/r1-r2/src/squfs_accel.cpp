@@ -57,10 +57,9 @@ void accel_register(const IAccel* plugin) {
 void accel_init() {
     static std::once_flag once;
     std::call_once(once, [] {
-        {
-            std::lock_guard<std::mutex> lk(g_registry_mu);
-            accel_register_builtin_plugins();
-        }
+        // Registration is mutex-safe on its own; the registry lock is taken
+        // only for the final selection.
+        accel_register_builtin_plugins();
         std::lock_guard<std::mutex> lk(g_registry_mu);
         const IAccel* best = select_locked();
         if (!best) {

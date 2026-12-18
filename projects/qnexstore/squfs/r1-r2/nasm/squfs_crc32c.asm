@@ -73,3 +73,4 @@ squfs_crc32c_seg4_raw:
 .done:
     mov     [rcx], eax
     ret
+section .note.GNU-stack noalloc noexec nowrite progbits

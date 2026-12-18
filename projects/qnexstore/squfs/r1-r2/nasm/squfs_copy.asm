@@ -86,3 +86,4 @@ squfs_copy_sse2:
     jmp     .tail1
 .done:
     ret
+section .note.GNU-stack noalloc noexec nowrite progbits

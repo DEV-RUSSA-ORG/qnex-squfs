@@ -14,6 +14,7 @@
 #if defined(__x86_64__)
 
 #include <cpuid.h>
+#include <initializer_list>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
