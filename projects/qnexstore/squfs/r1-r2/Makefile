@@ -25,6 +25,22 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
             $(BUILD)/test_qmem_kmod_diff $(BUILD)/test_qmem_kmod_lifecycle $(BUILD)/test_rep_fencing \
             $(BUILD)/test_failmodel $(BUILD)/test_pqc $(BUILD)/test_mtele $(BUILD)/test_tele_ref_e2e \
             $(BUILD)/test_split_brain
+
+# ЭТАП 5 (autonomous stage5), task a: domain access graph D0..D7 — isolated
+# access contexts over volumes/extents with explicit one-way bridges (ADR-121).
+# task b: REST gateway (HTTP/JSON over CLI semantics, embedded mini-server).
+# task c: gRPC contract — idl/squfs.proto + checked-in codegen stub (no
+# protobuf toolchain in the container; ADR-121 sec. gRPC).
+# task d: Prometheus metrics registry + /metrics on the REST gateway.
+# task e: CSI adapter contract over squfs images as file targets.
+# task f: LLM policy hooks + fail-open recovery (emergency mode).
+STAGE5_OBJS  := $(BUILD)/squfs_domains.o $(BUILD)/squfs_rest.o $(BUILD)/squfs_grpc_stub.o \
+                $(BUILD)/squfs_metrics.o $(BUILD)/squfs_csi.o $(BUILD)/squfs_llm.o
+LIB_OBJS     += $(STAGE5_OBJS)
+STAGE5_TESTS := $(BUILD)/test_domains $(BUILD)/test_rest $(BUILD)/test_grpc_stub \
+                $(BUILD)/test_metrics $(BUILD)/test_csi $(BUILD)/test_llm
+TESTS        += $(STAGE5_TESTS)
+all: $(STAGE5_TESTS) $(BUILD)/squfs-rest
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 # TSan contour (ADR-117): every object linked into a TSan binary must be
@@ -37,6 +53,11 @@ TSAN_LIB_OBJS := $(LIB_OBJS:$(BUILD)/%=$(TSAN_BUILD)/%)
 TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target $(TSAN_BUILD)/test_snap_gc \
                  $(TSAN_BUILD)/test_smbd \
                  $(TSAN_BUILD)/test_rep_fencing $(TSAN_BUILD)/test_pqc $(TSAN_BUILD)/test_split_brain
+# task b: the REST gateway server is factually multithreaded (thread per
+# connection) -> mandatory TSan contour target (ADR-117).
+# task d: the metrics registry is shared across the server's connection
+# threads -> TSan contour target as well.
+TSAN_TESTS    += $(TSAN_BUILD)/test_rest $(TSAN_BUILD)/test_metrics
 DEPS         += $(TSAN_LIB_OBJS:.o=.d)
 
 .PHONY: all clean test kmod tsan
@@ -69,6 +90,10 @@ $(BUILD)/squfs-nfsd: src/squfs_nfsd_main.cpp $(LIB_OBJS) | $(BUILD)
 
 # ЭТАП 3 (stage3): SMB2.1 userspace Front-End gateway (MS-SMB2, ADR-119).
 $(BUILD)/squfs-smbd: src/squfs_smbd_main.cpp $(LIB_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
+
+# ЭТАП 5 (task b): embedded REST gateway daemon (squfs_rest, ADR-121).
+$(BUILD)/squfs-rest: src/squfs_rest_main.cpp $(LIB_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
 
 $(BUILD)/test_%: tests/test_%.cpp $(LIB_OBJS) | $(BUILD)
