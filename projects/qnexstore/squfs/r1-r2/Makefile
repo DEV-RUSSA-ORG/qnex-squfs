@@ -117,6 +117,13 @@ TSAN_LIB_OBJS += $(TSAN_BUILD)/squfs_accel.o $(TSAN_BUILD)/squfs_accel_c.o \
 TESTS += $(BUILD)/test_accel $(BUILD)/test_nasm_diff $(BUILD)/test_bench
 DEPS  += $(NASM_OBJS:.o=.d)
 
+# The original test/bin/TSan link rules were parsed before these objects
+# entered LIB_OBJS/TSAN_LIB_OBJS; their recipes expand those variables
+# lazily, so the new objects must be made explicit prerequisites here
+# (append-only: no existing rule is rewritten).
+$(BINS) $(TESTS): $(BUILD)/squfs_accel.o $(BUILD)/squfs_accel_c.o $(BUILD)/squfs_accel_nasm.o $(BUILD)/squfs_bench.o $(NASM_OBJS)
+$(TSAN_TESTS): $(TSAN_BUILD)/squfs_accel.o $(TSAN_BUILD)/squfs_accel_c.o $(TSAN_BUILD)/squfs_accel_nasm.o $(TSAN_BUILD)/squfs_bench.o $(TSAN_NASM_OBJS)
+
 # The original `all:` line was parsed before this += took effect, so the new
 # tests are wired into all explicitly (same pattern as RW_TESTS above).
 all: $(BUILD)/test_accel $(BUILD)/test_nasm_diff $(BUILD)/test_bench
