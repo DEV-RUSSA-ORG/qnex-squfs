@@ -93,6 +93,19 @@
 
 **Contour S:** том `polygon-iscsi` (900 МиБ, swarm000) подвержен тому же багу клиента при прогонах до фикса — при возврате swarm000 в Рой пересоздать mkimg и повторить SL-итерацию (код клиента уже исправлен).
 
+### 4.2 ФАЗА 4 (сравнение с kernel-NFS) — фактура (2026-12-18/19)
+
+Контур: контейнер `squfs-phase4` (Debian bookworm, privileged, loopback), kernel nfsd (nfs-utils 2.6.2, `-V 3 8`) на tmpfs-экспорте `/exp-kernel` против `squfs-nfsd` на tmpfs `/exp-squfs`; одинаковый клиент `nfs_load` (после приведения к kernel-NFS, см. ниже), профили seq (1 МиБ блок) и rand (4 КиБ блок), 8 потоков × 16 точек.
+
+Дефекты инструментария, вскрытые ФАЗОЙ 4 (все исправлены, коммит 125d765):
+1. **AUTH_NONE → kernel nfsd/sec=sys отвергает** (rpc reply rejected): принят AUTH_UNIX-креденшл (flavor 1; squfs-nfsd принимает любой).
+2. **root-cred (uid 0) с непривилегированного порта → AUTH_REJECTEDCRED**: nfs_load привязывает привилегированный порт источника (в контейнере root; не-root — fallback на ephemeral, squfs-nfsd матрице не мешает).
+3. **re-MNT на NFS-порт**: nfs_load исторически повторял MNT уже на порту NFS (squfs-nfsd single-port); kernel nfsd не имеет программы MOUNT → PROG_MISMATCH. Развилка по `mount_port==port`.
+4. phase4-compare: kernel-кейс шёл с `--export /` вместо `/exp-kernel` (MNT3ERR_NOENT); cpu-семплер падал на разборе — устойчивость без изменения метрики.
+5. Среда: host-сборки polygon-инструментов требуют GLIBC_2.38 — внутри контейнера только статика (g++ -static); деплой динамического бинаря в контейнер = падение запуска.
+
+**Фактура (errors=0 mismatches=0 во всех кейсах):** kernel-NFS seq **170.7 МБ/с**, squfs-nfsd seq **146.3 МБ/с** (kernel быстрее ×1.17 — page-cache путь ядра против userspace-стека); random 4 КиБ: kernel **0.7513 МБ/с** (1363 с), squfs-nfsd **0.7518 МБ/с** (1362 с) на 262144 sync-оп — статистически идентичны. Интерпретация: на large-block sequential userspace-таргет SQUFS на уровне kernel nfsd (разница ≤17%, объяснимая копиями в userspace); small-block sync random — полностью latency-bound паттерном клиента (round-trip), серверный стек не различим. ФАЗА 4: критерий сравнения закрыт, сырые JSON/CPU-замеры в polygon/phase4/.
+
 ## 5. Последствия
 
 - Приёмка SQUFS 1.0.0 по протоколам, матрице, целостности и канон-норме выполняется автономно; физический 20 ТБ диск добавляется точечным resume без изменения кода и артефактов.
