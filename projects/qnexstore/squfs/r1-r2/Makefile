@@ -25,6 +25,14 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
             $(BUILD)/test_qmem_kmod_diff $(BUILD)/test_qmem_kmod_lifecycle $(BUILD)/test_rep_fencing \
             $(BUILD)/test_failmodel $(BUILD)/test_pqc $(BUILD)/test_mtele $(BUILD)/test_tele_ref_e2e \
             $(BUILD)/test_split_brain
+
+# ЭТАП 5 (autonomous stage5), task a: domain access graph D0..D7 — isolated
+# access contexts over volumes/extents with explicit one-way bridges (ADR-121).
+STAGE5_OBJS  := $(BUILD)/squfs_domains.o
+LIB_OBJS     += $(STAGE5_OBJS)
+STAGE5_TESTS := $(BUILD)/test_domains
+TESTS        += $(STAGE5_TESTS)
+all: $(STAGE5_TESTS)
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
 
 # TSan contour (ADR-117): every object linked into a TSan binary must be
