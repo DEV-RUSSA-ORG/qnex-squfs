@@ -31,9 +31,10 @@
 | Пункт | Коммит | Содержание |
 |-------|--------|------------|
 | п.1 | `4c4fd7c` | реальный gRPC SqufsManager + squfs-grpcd + test_grpc_e2e + src/gen + образ сборки; gate 55/55 |
-| п.2 | *(п.2–п.4 — один коммит, факт по gate-3)* | CSI publish/unpublish + NodeGetVolumeStats + E2E-цикл |
-| п.3 | *(там же)* | DomainGuardFs + export_fs-инъекция + test_domguard + nfsd/smbd E2E-фазы + фикс DomainId::name() |
-| п.4 | *(там же)* | squfs_failopen_* метрики + tier recall через таргеты + LLM-детерминизм + ADR-123 + канон-запрос + сводка |
+| п.2 | `20b9410` | CSI publish/unpublish + NodeGetVolumeStats + E2E-цикл |
+| п.3 | `20b9410` | DomainGuardFs + export_fs-инъекция + test_domguard + nfsd/smbd E2E-фазы + фикс DomainId::name() |
+| п.4 | `20b9410` | squfs_failopen_* метрики + tier recall через таргеты + LLM-детерминизм |
+| п.5 | `20b9410` (+документная правка хэшей) | ADR-123 + RELEASE-CANON-GAP-grpc + сводка |
 
 ## 4. Открытые вопросы к Повелителю Рою
 1. **Канон-запрос gRPC** (`docs/RELEASE-CANON-GAP-grpc.md`): вариант A — ратифицировать protobuf/grpc в build-образе канона (рекомендация Разума Роя); вариант B — принять codegen-стаб как достаточный для 1.0.0 (дельта образа откатывается неразрушительно).
