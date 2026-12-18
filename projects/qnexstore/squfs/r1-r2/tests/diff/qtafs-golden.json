@@ -6,7 +6,8 @@
     "torus": "FACTUAL — offsets/spn_acc computed by direct port of kernel/qnex-uapi/torus.c (qnex_torus_offset, qnex_spn_accumulate, SplitMix64) with inputs from run_qnex_probe (src/qnexstor.cpp:668-719)",
     "wal_fp": "REFERENCE — expected outcomes per SQUFS ADR-108 section 2.4 (8x3 WAL hard-reset matrix, increment 03), SQUFS FaultPoint numbering fp=1..8",
     "bench_pattern": "FACTUAL — formula from run_io_bench fill (src/qnexstor.cpp:2653-2658); example value computed",
-    "chaos": "FACTUAL — formula from run_chaos (src/qnexstor.cpp:2776); prefix computed"
+    "chaos": "FACTUAL — formula from run_chaos (src/qnexstor.cpp:2776); prefix computed",
+    "pqc": "REFERENCE — SQKEM/beacon/transport computed by independent implementation (tests/diff/pqc_ref.py, Python + libgcrypt Streebog; self-checked KAT: decaps(encaps)==ss, RFC 6986 M1/M2) before the C++ port; no qtafs source exists for the PQC layer (original design, ADR-120)"
   },
   "secded": {
     "algorithm": "Hamming(39,32) SECDED, port of kernel/qnex-uapi/secded.c (qtafs NH-106, gate I-25)",
@@ -288,6 +289,65 @@
       "corrupt_both(777)"
     ],
     "expectation": "heal restores all; verify_after fetch=DATA-INTACT (qtafs chaos gate M6)"
+  },
+  "pqc": {
+    "kem": {
+      "name": "SQKEM-ref",
+      "struct": "LWE: B=A*S+E; ct=(A^T S'+E1, B^T S'+E2+mu*q/2)",
+      "n": 64,
+      "nbar": 8,
+      "q": 32768,
+      "noise": "binomial8 centered [-4,4]",
+      "pk_bytes": 1056,
+      "sk_bytes": 1024,
+      "ct_bytes": 1152,
+      "ss_bytes": 32,
+      "seed_keygen_hex": "4242424242424242424242424242424242424242424242424242424242424242",
+      "seed_encaps_hex": "4343434343434343434343434343434343434343434343434343434343434343",
+      "pk_streebog256": "bd97cff87ac5a1fae5608eb26d3a27059274bdeb8a734c237e69477d75c0aba6",
+      "sk_streebog256": "3a8a594f90dae688f7cb3c96a1ea76c1f275fa5c3686974dc54176dee1340136",
+      "ct_streebog256": "6f0a47ab229ff04cc498b3a31b7275979307aac1f0badf6f43ee7cacf58f9063",
+      "ss_hex": "5d373474f4134ab4d6a9ccdcfc84b9d1a692e227e9c8f7e5aeadafbdf0df2934",
+      "ct_flip0_decaps_ss_streebog256": "1252585c641b63d3526b3203577722725a052bb72cc793d6f9713d23df70b68c",
+      "ct_flip0_changes_ss": false,
+      "ct_tamper": "first single-byte flip that flips a decoded bit",
+      "ct_tamper_pos": "1",
+      "ct_tamper_mask": "0x40",
+      "ct_tamper_decaps_ss_streebog256": "839777454564f428443cb747b3ecfc2c6396a3134008a55775034cf625b1419b",
+      "expect_decaps_mismatch": true
+    },
+    "beacon": {
+      "proto": "PQBC",
+      "schema": 1,
+      "i_id": 1,
+      "r_id": 2,
+      "nonce_i_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonce_r_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "kem_seed_def": "streebog256(nonce_i || nonce_r || le32(r_id))",
+      "enc_seed_def": "streebog256(nonce_i || nonce_r || 'ENC')",
+      "pk_streebog256": "c9ee312a0940efa5323a8c62c81c17edbbf1fe23729606da8630fb69bfbd0197",
+      "ct_streebog256": "199b11f846b19fc84a03acb323b2a7e6aecb9ee2d9c7e86d07daaa6d01679993",
+      "transcript_core_def": "streebog256(HELLO || CHALLENGE || ct)",
+      "kdf_def": "streebog512(ss || transcript_core) -> enc_key[0:32], mac_key[32:64]",
+      "mac_i_def": "streebog256(mac_key || 'PQBC-MAC-I' || HELLO || CHALLENGE || ct)",
+      "mac_r_def": "streebog256(mac_key || 'PQBC-MAC-R' || HELLO || CHALLENGE || ct || mac_i)",
+      "transcript_streebog256": "a6e6afecaf1c63b38b2f1a5b69499b3cfb6d63452f3fc0ad2d82e4c19efcc565",
+      "enc_key_hex": "1a76d8d0b385587f681350e241d01e82c2becbb2f59a7ea8043033072f5851d7",
+      "mac_key_hex": "6bf86652aec791328f6ad0fc73f5b29b634e4fc33664d63835f9c856422a1807",
+      "mac_i_hex": "e9578ed658b0f2d7757bd17a67d00c418ef696590bb068f1175b2d7b1bcc0eb3",
+      "mac_r_hex": "707db69fb730bf6611a7790a4bb115fc4e4452590e6164b3e905755e1b41ed74"
+    },
+    "transport": {
+      "frame": "le32(len) le64(seq) ciphertext mac",
+      "ks_def": "streebog256(enc_key || 'PQCS' || le64(seq) || le32(chunk)) per 32B",
+      "mac_def": "streebog256(mac_key || 'PQCF' || le64(seq) || ciphertext)",
+      "seq": 1,
+      "payload_len": 64,
+      "payload_def": "wbuf[i]=(i*7+0x3c)&0xff (canonical qtafs probe page)",
+      "ciphertext_streebog256": "2113bb8b7141e1142504763514713ed98f3e78105a64f8b7a7d1ffd0d63a839d",
+      "mac_streebog256": "b140bda8779bb7b9bfdadb41f4c8127687c436c4f84c0398fc8203b50bd44350",
+      "expect_tamper_reject": true
+    }
   },
   "schema": "qtafs-golden/1"
 }
