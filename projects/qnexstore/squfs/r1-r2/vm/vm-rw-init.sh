@@ -146,9 +146,15 @@ if [ "$(head -c 13 /tmp/marker.bin)" = "$MARKER" ]; then
         /squfs read /tmp/post.img --offset 655360 --len 8192 --out /tmp/bm0.bin 2>/dev/null
         echo "DBG bitmap q0 head:"; od -Ax -tx1 -N64 /tmp/bm0.bin
         echo "DBG bitmap bits[0..23]:"; od -An -tx1 -j128 -N24 /tmp/bm0.bin
-        /squfs read /tmp/post.img --offset 720896 --len 1024 --out /tmp/itab0.bin 2>/dev/null
-        echo "DBG itab q0 (slots 0..3, 256B each):"
-        od -Ax -tx1 -N1024 /tmp/itab0.bin
+        /squfs read /tmp/post.img --offset 720896 --len 8192 --out /tmp/itab0.bin 2>/dev/null
+        echo "DBG itab q0 records (state/mode/size/nlink/ec/e0 per 256B slot):"
+        i=0
+        while [ "$i" -lt 20 ]; do
+            off=$(( i * 256 ))
+            printf "slot %d: " "$i"
+            od -An -tu4 -j$off -N64 /tmp/itab0.bin | tr -s " " | head -1
+            i=$(( i + 1 ))
+        done
         /squfs read /tmp/post.img --offset $(( DOFF + 0 * 65536 )) --len 8192 --out /tmp/rootq.bin 2>/dev/null
         echo "DBG root extent 0 quantum 0 head (128B):"
         od -Ax -tx1 -N128 /tmp/rootq.bin
