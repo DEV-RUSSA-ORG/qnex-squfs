@@ -29,9 +29,11 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
 # ЭТАП 5 (autonomous stage5), task a: domain access graph D0..D7 — isolated
 # access contexts over volumes/extents with explicit one-way bridges (ADR-121).
 # task b: REST gateway (HTTP/JSON over CLI semantics, embedded mini-server).
-STAGE5_OBJS  := $(BUILD)/squfs_domains.o $(BUILD)/squfs_rest.o
+# task c: gRPC contract — idl/squfs.proto + checked-in codegen stub (no
+# protobuf toolchain in the container; ADR-121 sec. gRPC).
+STAGE5_OBJS  := $(BUILD)/squfs_domains.o $(BUILD)/squfs_rest.o $(BUILD)/squfs_grpc_stub.o
 LIB_OBJS     += $(STAGE5_OBJS)
-STAGE5_TESTS := $(BUILD)/test_domains $(BUILD)/test_rest
+STAGE5_TESTS := $(BUILD)/test_domains $(BUILD)/test_rest $(BUILD)/test_grpc_stub
 TESTS        += $(STAGE5_TESTS)
 all: $(STAGE5_TESTS) $(BUILD)/squfs-rest
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
