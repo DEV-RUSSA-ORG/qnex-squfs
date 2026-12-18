@@ -30,7 +30,7 @@ run_plane() {
   local plane=$1 ports=$2; shift 2
   echo "== plane $plane ports=$ports iter=$ITER"
   local pids=() i=0 prof port seqmode=""
-  [ "$plane" = "iscsi" ] && seqmode="${ISCSI_SEQ:-1}"   # squfs-target: shared bounce buffer race under concurrent sessions
+  [ "$plane" = "iscsi" ] && seqmode="${ISCSI_SEQ:-}"    # parallel by default: squfs-target per-connection PDU ceiling fixed (32 MiB, ЭТАП 7); ISCSI_SEQ=1 forces sequential diagnostics
   for prof in $PROFS; do
     port=$(pick "$ports" $i)
     local json="$OUT/$TAG-it$ITER-$plane-$prof.json"
@@ -47,6 +47,7 @@ run_plane() {
       iscsi) "$BIN/iscsi_load" --host "$HOST" --port "$port" --threads "${ISCSI_THREADS:-$THREADS}" --points "$PPC" \
              --profile "$prof" --block $(if [ "$prof" = rand ]; then echo 16384; else echo 1048576; fi) \
              --window-blocks $(if [ "$prof" = rand ]; then echo $((WMIB*512)); else echo $((WMIB*2048)); fi) \
+             --plane-offset-blocks $((i*PPC*WMIB*2048)) \
              --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
     esac
     pids+=($!)

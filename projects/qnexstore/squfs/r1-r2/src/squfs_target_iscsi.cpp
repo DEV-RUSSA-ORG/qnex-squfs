@@ -26,6 +26,10 @@ static void put_be32(uint8_t* p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] =
 static uint16_t get_be16(const uint8_t* p) { return (uint16_t)((p[0] << 8) | p[1]); }
 static uint32_t get_be32(const uint8_t* p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
 
+// Per-connection PDU data ceiling: the engine serves at most 65536 blocks x 512
+// bytes per command, so a larger Data-In/Data-Out segment can never be executed.
+constexpr size_t kMaxPduData = 65536u * SQUFS_SCSI_BLOCK; // 32 MiB
+
 // ---------------------------------------------------------------- FileBlockDev
 
 FileBlockDev::~FileBlockDev() {
@@ -156,7 +160,12 @@ void IscsiTarget::handle_conn(int c, IscsiTarget* self) {
         const uint8_t op = bhs[0] & 0x3f;
         const uint32_t ahs_len = ((uint32_t)bhs[4] << 16) | ((uint32_t)bhs[5] << 8) | bhs[6];
         const uint32_t dlen = get_be32(bhs + 8);
-        if (ahs_len > sizeof(ahs) || dlen > data.size()) break;
+        if (ahs_len > sizeof(ahs) || dlen > kMaxPduData) break;
+        // Grow the per-connection segment buffer to the PDU size; the old fixed
+        // 256 KiB vector dropped any client whose single PDU exceeded it
+        // (silent connection break, no response — ЭТАП 7 finding: reads of
+        // never-written blocks plus connection resets under parallel load).
+        if (dlen > data.size()) data.resize(dlen);
         if (ahs_len && read_full_to(c, ahs, ahs_len, 3000) != 0) break;
         if (dlen && read_full_to(c, data.data(), dlen, 3000) != 0) break;
 
@@ -182,7 +191,7 @@ void IscsiTarget::handle_conn(int c, IscsiTarget* self) {
             if (is_write) {
                 need = (cdb[0] == SCSI_OP_WRITE_16) ? (size_t)get_be32(cdb + 10) * SQUFS_SCSI_BLOCK
                                                     : (size_t)get_be16(cdb + 7) * SQUFS_SCSI_BLOCK;
-                if (need > data.size()) data.resize(need);
+                if (need > data.size() && need <= kMaxPduData) data.resize(need);
                 size_t got = dlen;
                 while (got < need) { // continuation Data-Out PDUs
                     if (read_full_to(c, bhs, 48, 5000) != 0) { close(c); return; }
