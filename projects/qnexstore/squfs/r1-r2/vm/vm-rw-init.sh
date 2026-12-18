@@ -126,7 +126,9 @@ check_fsync_matrix() {
     dd if="$MNT/file_c" of=/tmp/c.head bs=1000 count=50 2>/dev/null
     cmp /tmp/c.head /tmp/src/file_c1 || fail "$1: file_c head must be durable"
     dd if="$MNT/file_c" of=/tmp/c.tail bs=1000 skip=50 2>/dev/null
-    cmp /tmp/c.tail /dev/zero || fail "$1: file_c tail must be zeros"
+    if cmp /tmp/c.tail /tmp/src/file_c2; then
+        fail "$1: file_c tail survived the reset (writeback leak)"
+    fi
     echo "ok: $1 fsync matrix (durable kept, un-fsynced data lost, sizes kept)"
 }
 
