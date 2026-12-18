@@ -68,6 +68,14 @@ struct __attribute__((packed)) MetaLayoutV1 {
 };
 static_assert(sizeof(MetaLayoutV1) == 32, "MetaLayoutV1 must be 32 bytes");
 
+// MetaLayoutV1.flags feature bits (Stage 3 probe capability matrix): set by the
+// tooling that activates a feature on a volume; squfs-probe reports them in the
+// image capability matrix. Zero on images built before the feature existed.
+constexpr uint32_t SQUFS_FEAT_CAS_ACTIVE   = 1u << 0;  // CAS dedup layer populated (ADR-113)
+constexpr uint32_t SQUFS_FEAT_ZERO_ELISION = 1u << 1;  // zero-elision active on extents
+constexpr uint32_t SQUFS_FEAT_QMEM_LAYOUT  = 1u << 2;  // qmem GF(2) layouts on volume
+constexpr uint32_t SQUFS_FEAT_TIERING      = 1u << 3;  // extent tiering metadata present
+
 struct __attribute__((packed)) SuperblockV1 {
     uint8_t  magic[8];
     uint32_t version;

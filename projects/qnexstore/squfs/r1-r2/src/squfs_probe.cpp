@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "squfs_probe.h"
 #include "squfs_image.h"
+#include "squfs_snap.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
@@ -96,7 +98,52 @@ std::string probe_json(const ProbeOptions& opt) {
                    << "    \"used_backup\": " << (img.info().used_backup ? "true" : "false") << ",\n"
                    << "    \"geometry\": {\"quantum_bytes\": " << sb.quantum_bytes
                    << ", \"extent_bytes\": " << sb.extent_bytes << "},\n"
-                   << "    \"extent_64k_alignment\": \"native\"\n  },\n";
+                   << "    \"extent_64k_alignment\": \"native\",\n"
+                   << "    \"format_version\": " << sb.version << ",\n"
+                   << "    \"metadata_rev\": " << sb.meta.meta_rev << ",\n";
+                // ---- feature detection (Stage 3 capability matrix) ----
+                // wal: the SQUFS01 format always carries the WAL area.
+                // snapshots: a valid SnapAnchorV1 image in the A/B double buffer
+                //   means the snapshot chain was initialized on this volume.
+                // cas/zero-elision/qmem/tiering: MetaLayoutV1.flags bits written
+                //   by the activating tooling; pre-rev1 images cannot carry them.
+                const bool rev1 = sb.meta.meta_rev >= SQUFS_META_REV1;
+                uint32_t snap_count = 0;
+                bool snap_active = false;
+                {
+                    uint32_t best_seq = 0;
+                    for (uint64_t off : {SQUFS_SNAP_ANCHOR_A, SQUFS_SNAP_ANCHOR_B}) {
+                        SnapAnchorV1 a {};
+                        if (img.read_at(off, &a, sizeof(a)) != 0) continue;
+                        if (!snap_validate_anchor(a)) continue;
+                        if (!snap_active || a.seq > best_seq) { best_seq = a.seq; snap_count = a.snap_count; }
+                        snap_active = true;
+                    }
+                }
+                auto flag_state = [&](uint32_t bit) -> const char* {
+                    if (!rev1) return "unknown";
+                    return (sb.meta.flags & bit) ? "active" : "available";
+                };
+                os << "    \"features\": {\n"
+                   << "      \"wal\": {\"state\": \"active\"},\n"
+                   << "      \"snapshots\": {\"state\": \"" << (snap_active ? "active" : (rev1 ? "available" : "unknown"))
+                   << "\", \"snap_count\": " << snap_count << "},\n"
+                   << "      \"cas\": {\"state\": \"" << flag_state(SQUFS_FEAT_CAS_ACTIVE) << "\"},\n"
+                   << "      \"zero_elision\": {\"state\": \"" << flag_state(SQUFS_FEAT_ZERO_ELISION) << "\"},\n"
+                   << "      \"qmem\": {\"state\": \"" << flag_state(SQUFS_FEAT_QMEM_LAYOUT) << "\"},\n"
+                   << "      \"tiering\": {\"state\": \"" << flag_state(SQUFS_FEAT_TIERING) << "\"}\n"
+                   << "    },\n";
+                os << "    \"limits\": {\n"
+                   << "      \"total_bytes\": " << sb.total_bytes << ",\n"
+                   << "      \"extent_count\": " << sb.extent_count << ",\n"
+                   << "      \"data_offset\": " << sb.data_offset << ",\n"
+                   << "      \"wal_max_txn\": " << SQUFS_WAL_MAX_TXN << ",\n"
+                   << "      \"label_max\": 32, \"name_max\": 255, \"snap_name_max\": " << SQUFS_SNAP_MAX_NAME;
+                if (rev1)
+                    os << ",\n      \"inode_count\": " << sb.meta.inode_count << "\n";
+                else
+                    os << "\n";
+                os << "    }\n  },\n";
             } else {
                 os << "    \"format\": \"unknown\",\n"
                    << "    \"status\": \"unsupported\",\n"
