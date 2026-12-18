@@ -99,6 +99,37 @@ RW_TESTS := $(BUILD)/test_vfs_rw_alloc $(BUILD)/test_vfs_rw_rename \
             $(BUILD)/test_vfs_rw_truncate $(BUILD)/test_vfs_rw_write
 all: $(RW_TESTS)
 
+# --- ЭТАП 6 (stage6, wave squfs-autonomous-stage6): accelerator framework ---
+# NASM hot paths build only on x86_64 hosts; everywhere else the "c" plugin
+# is the whole story. Additive block: existing lists/rules are only appended.
+ARCH := $(shell uname -m)
+ifeq ($(ARCH),x86_64)
+NASM_OBJS := $(BUILD)/nasm/squfs_crc32c.o $(BUILD)/nasm/squfs_copy.o $(BUILD)/nasm/squfs_gf2.o
+else
+NASM_OBJS :=
+endif
+TSAN_NASM_OBJS := $(NASM_OBJS:$(BUILD)/%=$(TSAN_BUILD)/%)
+
+LIB_OBJS += $(BUILD)/squfs_accel.o $(BUILD)/squfs_accel_c.o $(BUILD)/squfs_accel_nasm.o \
+            $(BUILD)/squfs_bench.o $(NASM_OBJS)
+TSAN_LIB_OBJS += $(TSAN_BUILD)/squfs_accel.o $(TSAN_BUILD)/squfs_accel_c.o \
+                 $(TSAN_BUILD)/squfs_accel_nasm.o $(TSAN_BUILD)/squfs_bench.o $(TSAN_NASM_OBJS)
+TESTS += $(BUILD)/test_accel $(BUILD)/test_nasm_diff $(BUILD)/test_bench
+DEPS  += $(NASM_OBJS:.o=.d)
+
+$(BUILD)/nasm/%.o: nasm/%.asm | $(BUILD)
+	mkdir -p $(BUILD)/nasm
+	nasm -f elf64 $< -o $@
+
+$(TSAN_BUILD)/nasm/%.o: nasm/%.asm | $(TSAN_BUILD)
+	mkdir -p $(TSAN_BUILD)/nasm
+	nasm -f elf64 $< -o $@
+
+all: $(BUILD)/squfs-bench
+
+$(BUILD)/squfs-bench: src/squfs_bench_main.cpp $(LIB_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
+
 kmod:
 	$(MAKE) -C kmod
 
