@@ -93,9 +93,32 @@ lockdep). Поддержан KEEP_KERNEL_CACHE для быстрых итера�
 | ВМ-прогон | `bash vm/vm-rw-orchestrate.sh` (2 загрузки, KASAN/UBSAN/lockdep) | см. §5 |
 | ai.lan зачистка | стадия 5 оркестрации + контроль | work-rw-vm/kcache удалены, /dev/qnex отсутствует |
 
-## 5. ВМ-прогон (финальная итерация)
+## 5. ВМ-прогон (финальная итерация — PASS)
 
-TBD — обновляется по завершении прогона.
+- **Команда:** `KEEP_KERNEL_CACHE=1 bash vm/vm-rw-orchestrate.sh` (финальный чистый прогон
+  без DBG-трассировки; ядро 6.1.176-qnex-rw из kcache)
+- **Итог:** `ORCHESTRATE-RW-OK`, `RUN-RW-VM-OK`, `QNEX_RW_VM_TESTS_PASS`,
+  `QEMU-EXIT-RC=0`, `VM-BOOT-COUNT=2`, `QNEX_DMESG_CLEAN`;
+  независимая сверка серийного лога: **0** совпадений с паттернами
+  BUG/Oops/WARNING/Call Trace/panic/KASAN/UBSAN/lockdep-violation.
+- **Фаза 1 (загрузка 1):** write path (create/mkdir/cp/sync/rename/rmdir/hardlink)
+  + канонические отказы; дерево точное; durable-файлы побайтовые; манифест
+  Стрибог-256 идентичен; nlink по канону; ENOSPC после 19 файлов (2 MiB-объём,
+  free-on-rm работает); порча корневого кванта → mount -EIO; разрыв primary SB
+  (2 бита) → degraded RO с EROFS и читаемыми данными.
+- **SysRq hard reset:** сброшены ровно неоткачанные данные (fsync-матрица:
+  durable-контент сохранён, un-fsynced контент потерян при живых размерах;
+  проверка по уникальному seed-99 паттерну — неразличимость с переработанными
+  экстентами исключена).
+- **Фаза 2 (загрузка 2):** user-space verify пост-reset образа ok; дерево
+  namespace точное; durable-файлы побайтовые; манифест идентичен; nlink по
+  канону; повторный mount (umount+mount) консистентен; cross-check через
+  squfs_ro побайтовый; dmesg-аудит обеих загрузок чист.
+- **Сырые логи:** `build/vm-logs-rw/` (serial.log обеих загрузок, kernel-build.log,
+  kernel-config-6.1.176-qnex-kernel-rw, versions.txt, qemu-version.txt,
+  kernel-artifacts.sha256), полный серийный лог — `build/vm-serial-rw.log`.
+- **ai.lan зачищен:** work-rw-vm, work-rw-vm-kcache, work-rw, служебные каталоги
+  и образы контейнеров удалены; /dev/qnex отсутствует; qnex-модулей на хосте нет.
 
 ## 6. Найдено и исправлено в ходе прогонов (саморевью + ВМ-итерации v5–v28)
 
