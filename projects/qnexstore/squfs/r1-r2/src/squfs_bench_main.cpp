@@ -17,8 +17,22 @@ void usage(const char* argv0) {
     std::fprintf(stderr,
         "usage: %s --path FILE [--size BYTES] [--block 8192|65536]\n"
         "          [--mode plain|dring|both] [--phase write|read|both]\n"
+        "  size suffixes: K/M/G or KiB/MiB/GiB (powers of two); default 256MiB.\n"
         "  write phase must run before read on the same file.\n",
         argv0);
+}
+
+uint64_t parse_size(const char* s) {
+    char* end = nullptr;
+    const uint64_t v = std::strtoull(s, &end, 0);
+    if (!end || end == s) return 0;
+    if (*end == '\0') return v;
+    uint64_t mul = 1;
+    if (!std::strcmp(end, "K") || !std::strcmp(end, "KiB")) mul = 1ull << 10;
+    else if (!std::strcmp(end, "M") || !std::strcmp(end, "MiB")) mul = 1ull << 20;
+    else if (!std::strcmp(end, "G") || !std::strcmp(end, "GiB")) mul = 1ull << 30;
+    else return 0;
+    return v * mul;
 }
 
 } // namespace
@@ -31,7 +45,7 @@ int main(int argc, char** argv) {
 
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--path") && i + 1 < argc) path = argv[++i];
-        else if (!std::strcmp(argv[i], "--size") && i + 1 < argc) size = std::strtoull(argv[++i], nullptr, 0);
+        else if (!std::strcmp(argv[i], "--size") && i + 1 < argc) size = parse_size(argv[++i]);
         else if (!std::strcmp(argv[i], "--block") && i + 1 < argc) block = (uint32_t)std::strtoul(argv[++i], nullptr, 0);
         else if (!std::strcmp(argv[i], "--mode") && i + 1 < argc) mode_s = argv[++i];
         else if (!std::strcmp(argv[i], "--phase") && i + 1 < argc) phase_s = argv[++i];
