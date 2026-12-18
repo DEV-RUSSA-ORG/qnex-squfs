@@ -21,7 +21,7 @@ for t in test_streebog test_secded test_geometry test_superblock test_wal_crash 
          test_bitmap test_inode test_dir test_namespace test_wal_ns_crash test_qmem_gf2 \
          test_scsi_engine test_iscsi_target test_nfsd test_torus_tele \
          test_cas test_cas_hardening test_snap test_snap_crash test_snap_gc test_meta_fuzz \
-         test_rep_fencing test_failmodel; do
+         test_rep_fencing test_failmodel test_pqc; do
     run_one "$t" "./build/$t"
 done
 
@@ -33,6 +33,15 @@ run_one "cli_tele_selftest" bash -c '
     echo "$out" | grep -q "TELE-OK"
     echo "$out" | grep -q "DATA-INTACT"
     echo "$out" | grep -q "spn_match=golden"
+    echo "$out" | grep -q "status=PASS"
+'
+
+run_one "cli_pqc_selftest" bash -c '
+    out="$(./build/squfs pqc-selftest)"
+    echo "$out"
+    echo "$out" | grep -q "PQC-OK"
+    echo "$out" | grep -q "pk_match=golden"
+    echo "$out" | grep -q "transcript_match=golden"
     echo "$out" | grep -q "status=PASS"
 '
 

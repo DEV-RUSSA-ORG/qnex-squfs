@@ -8,6 +8,8 @@
 #include "squfs_meta.h"
 #include "squfs_torus.h"
 #include "squfs_cas.h"
+#include "squfs_pqc.h"
+#include "squfs_crypto.h"
 #include "qnex_abi.h"
 #include "squfs_qmem.h"
 #include <cerrno>
@@ -23,6 +25,8 @@
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
+#include <sys/socket.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -54,6 +58,7 @@ static void usage(std::ostream& os) {
        << "  squfs abi-check [--dev <path>] [--features <hex-mask>]\n"
        << "  squfs qmem-selftest   (QNEXQMEM GF(2) core: quorum, heal, teleport, snapshot)\n"
        << "  squfs tele-selftest   (torus + reference teleportation, canon E.2.2 v1)\n"
+       << "  squfs pqc-selftest    (SQKEM golden KAT + PQBC beacon + transport loopback)\n"
        << "  squfs cas-bench <file>   (CAS over 8 KiB quanta; short tail zero-padded; JSON report)\n"
        << "Namespace commands exit with the errno value on failure (2=ENOENT, 17=EEXIST,\n"
        << "22=EINVAL, 28=ENOSPC, 30=EROFS, 5=EIO, 1=EPERM).\n";
@@ -790,6 +795,88 @@ static int cmd_tele_selftest(int argc, char** argv) {
     return ok ? 0 : 1;
 }
 
+static int cmd_pqc_selftest(int argc, char** argv) {
+    (void)argc; (void)argv;
+    /* Golden vectors from tests/diff/qtafs-golden.json (section "pqc"),
+     * computed by the independent reference tests/diff/pqc_ref.py.
+     * Cross-checked by tests/test_pqc.cpp. */
+    const char* golden_pk = "bd97cff87ac5a1fae5608eb26d3a27059274bdeb8a734c237e69477d75c0aba6";
+    const char* golden_ct = "6f0a47ab229ff04cc498b3a31b7275979307aac1f0badf6f43ee7cacf58f9063";
+    const char* golden_ss = "5d373474f4134ab4d6a9ccdcfc84b9d1a692e227e9c8f7e5aeadafbdf0df2934";
+    const char* golden_transcript = "a6e6afecaf1c63b38b2f1a5b69499b3cfb6d63452f3fc0ad2d82e4c19efcc565";
+    const char* golden_enc_key = "1a76d8d0b385587f681350e241d01e82c2becbb2f59a7ea8043033072f5851d7";
+    uint8_t seed_kg[32], seed_enc[32];
+    for (int i = 0; i < 32; ++i) { seed_kg[i] = 0x42; seed_enc[i] = 0x43; }
+
+    uint8_t pk[SQUFS_PQC_PK_BYTES], sk[SQUFS_PQC_SK_BYTES];
+    uint8_t ct[SQUFS_PQC_CT_BYTES], ss[32], ss2[32];
+    if (sqkem_keygen(seed_kg, pk, sk) != 0 || sqkem_encaps(pk, seed_enc, ct, ss) != 0 ||
+        sqkem_decaps(sk, ct, ss2) != 0) {
+        std::cerr << "PQC-RESULT status=FAIL stage=kem\n";
+        return 1;
+    }
+    uint8_t h[32];
+    streebog256(pk, sizeof(pk), h);
+    const bool pk_match = hex_encode(h, 32) == golden_pk;
+    streebog256(ct, sizeof(ct), h);
+    const bool ct_match = hex_encode(h, 32) == golden_ct;
+    const bool ss_match = hex_encode(ss, 32) == golden_ss && std::memcmp(ss, ss2, 32) == 0;
+    std::cout << "PQC-KEM kem=SQKEM-ref n=" << SQUFS_PQC_N << " q=" << SQUFS_PQC_Q
+              << " pk_match=" << (pk_match ? "golden" : "MISMATCH")
+              << " ct_match=" << (ct_match ? "golden" : "MISMATCH")
+              << " ss_match=" << (ss_match ? "golden" : "MISMATCH") << "\n";
+    if (!pk_match || !ct_match || !ss_match) {
+        std::cerr << "PQC-RESULT status=FAIL stage=kem-golden\n";
+        return 1;
+    }
+
+    uint8_t nonce_i[32], nonce_r[32];
+    for (int i = 0; i < 32; ++i) { nonce_i[i] = i; nonce_r[i] = 0x20 + i; }
+    int fds[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) {
+        std::cerr << "PQC-RESULT status=FAIL stage=socketpair\n";
+        return 1;
+    }
+    PqcSession isess, rsess;
+    std::string err;
+    std::thread responder([&]() {
+        pqc_beacon_responder(fds[1], 2, nonce_r, rsess, 5000, err);
+    });
+    const int irc = pqc_beacon_initiator(fds[0], 1, nonce_i, isess, 5000, err);
+    responder.join();
+    if (irc != 0) {
+        std::cerr << "PQC-RESULT status=FAIL stage=beacon\n";
+        return 1;
+    }
+    const bool keys_match = std::memcmp(isess.enc_key, rsess.enc_key, 32) == 0 &&
+                            std::memcmp(isess.mac_key, rsess.mac_key, 32) == 0;
+    const bool tr_match = hex_encode(isess.transcript, 32) == golden_transcript &&
+                          std::memcmp(isess.transcript, rsess.transcript, 32) == 0;
+    std::cout << "PQC-BEACON proto=PQBC schema=1 keys_agree=" << (keys_match ? "yes" : "no")
+              << " enc_key_match=" << (hex_encode(isess.enc_key, 32) == golden_enc_key ? "golden" : "MISMATCH")
+              << " transcript_match=" << (tr_match ? "golden" : "MISMATCH") << "\n";
+
+    uint8_t payload[64];
+    tele_gen_probe_page(payload, sizeof(payload));
+    if (pqc_transport_send(isess, fds[0], payload, sizeof(payload), 5000) != 0) {
+        std::cerr << "PQC-RESULT status=FAIL stage=transport-send\n";
+        return 1;
+    }
+    uint8_t rbuf[64];
+    size_t rn = 0;
+    if (pqc_transport_recv(rsess, fds[1], rbuf, sizeof(rbuf), rn, 5000) != 0 ||
+        rn != sizeof(payload) || std::memcmp(rbuf, payload, sizeof(payload)) != 0) {
+        std::cerr << "PQC-RESULT status=FAIL stage=transport-recv\n";
+        return 1;
+    }
+    close(fds[0]); close(fds[1]);
+    const bool ok = keys_match && tr_match;
+    std::cout << "PQC-OK DATA-INTACT bytes=" << sizeof(payload) << "\n";
+    std::cout << "PQC-RESULT status=" << (ok ? "PASS" : "FAIL")
+              << " kem=SQKEM-ref beacon=PQBC transport=frames\n";
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     std::string prog = argc > 0 ? argv[0] : "squfs";
     std::string cmd;
@@ -823,6 +910,7 @@ int main(int argc, char** argv) {
     if (cmd == "rollback") return cmd_rollback(argc, argv);
     if (cmd == "qmem-selftest") return cmd_qmem_selftest(argc, argv);
     if (cmd == "tele-selftest") return cmd_tele_selftest(argc, argv);
+    if (cmd == "pqc-selftest") return cmd_pqc_selftest(argc, argv);
     if (cmd == "cas-bench") return cmd_cas_bench(argc, argv);
     if (cmd == "help" || cmd == "--help" || cmd == "-h") { usage(std::cout); return 0; }
     std::cerr << "unknown subcommand: " << cmd << "\n";
