@@ -117,6 +117,10 @@ TSAN_LIB_OBJS += $(TSAN_BUILD)/squfs_accel.o $(TSAN_BUILD)/squfs_accel_c.o \
 TESTS += $(BUILD)/test_accel $(BUILD)/test_nasm_diff $(BUILD)/test_bench
 DEPS  += $(NASM_OBJS:.o=.d)
 
+# The original `all:` line was parsed before this += took effect, so the new
+# tests are wired into all explicitly (same pattern as RW_TESTS above).
+all: $(BUILD)/test_accel $(BUILD)/test_nasm_diff $(BUILD)/test_bench
+
 $(BUILD)/nasm/%.o: nasm/%.asm | $(BUILD)
 	mkdir -p $(BUILD)/nasm
 	nasm -f elf64 $< -o $@
