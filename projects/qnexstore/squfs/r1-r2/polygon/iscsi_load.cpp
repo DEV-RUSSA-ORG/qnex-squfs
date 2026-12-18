@@ -19,6 +19,7 @@
 #include <netinet/in.h>
 #include <string>
 #include <sys/socket.h>
+#include <signal.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -164,19 +165,30 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
     std::vector<uint8_t> buf(c.block);
 
     auto wr=[&](uint64_t off)->int{
-        fill_matrix(buf,off,s);
-        std::memset(cdb,0,16);
-        cdb[0]=SCSI_OP_WRITE_10; Ini::cdb_lba(cdb,uint32_t(off/512));
-        cdb[7]=uint8_t(nblk>>8); cdb[8]=uint8_t(nblk);
-        if(ini.scsi(cdb,buf.data(),buf.size(),r)!=SCSI_ST_GOOD) return -1;
+        // squfs-target caps per-command Data-Out at 256 KiB (drops conn beyond)
+        for(uint64_t done=0; done<buf.size(); done+=256*1024){
+            uint64_t chunk=std::min<uint64_t>(256*1024, buf.size()-done);
+            uint32_t cnblk=uint32_t(chunk/512);
+            fill_matrix(buf,off+done,s); // buf[j] = pattern(off+done+j); write from buffer start
+            std::memset(cdb,0,16);
+            cdb[0]=SCSI_OP_WRITE_10; Ini::cdb_lba(cdb,uint32_t((off+done)/512));
+            cdb[7]=uint8_t(cnblk>>8); cdb[8]=uint8_t(cnblk);
+            if(ini.scsi(cdb,buf.data(),chunk,r)!=SCSI_ST_GOOD) return -1;
+        }
         S.bytes+=buf.size(); S.wr_bytes+=buf.size(); return 0;
     };
     auto rd=[&](uint64_t off)->int{
-        std::memset(cdb,0,16);
-        cdb[0]=SCSI_OP_READ_10; Ini::cdb_lba(cdb,uint32_t(off/512));
-        cdb[7]=uint8_t(nblk>>8); cdb[8]=uint8_t(nblk);
         std::vector<uint8_t> d;
-        if(ini.scsi(cdb,nullptr,0,d)!=SCSI_ST_GOOD||d.size()!=buf.size()) return -1;
+        for(uint64_t done=0; done<buf.size(); done+=256*1024){
+            uint64_t chunk=std::min<uint64_t>(256*1024, buf.size()-done);
+            uint32_t cnblk=uint32_t(chunk/512);
+            std::memset(cdb,0,16);
+            cdb[0]=SCSI_OP_READ_10; Ini::cdb_lba(cdb,uint32_t((off+done)/512));
+            cdb[7]=uint8_t(cnblk>>8); cdb[8]=uint8_t(cnblk);
+            std::vector<uint8_t> part;
+            if(ini.scsi(cdb,nullptr,0,part)!=SCSI_ST_GOOD||part.size()!=chunk) return -1;
+            d.insert(d.end(),part.begin(),part.end());
+        }
         S.bytes+=d.size(); S.rd_bytes+=d.size();
         if(c.verify && !check_matrix(d,off,s)){ S.mismatches++; return -2; }
         return 0;
@@ -212,12 +224,13 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
         sync();
     } else if(c.profile=="rand"){
         uint64_t slots=range/c.block;
+        std::vector<uint64_t> widx; // written slots (rand reads only from written set)
         uint64_t x=0x9e3779b97f4a7c15ull ^ (uint64_t(s)<<32) ^ uint64_t(point_idx);
         for(uint64_t i=0;i<slots;i++){
             x^=x<<13; x^=x>>7; x^=x<<17;
             uint64_t off=base*512+((x%slots)*c.block);
-            if(((x>>32)&0xff)<178){ if(wr(off)) S.errors++; }
-            else { if(rd(off)==-1) S.errors++; }
+            if(((x>>32)&0xff)<178 || widx.empty()){ if(wr(off)) S.errors++; else widx.push_back(x%slots); }
+            else { if(rd(base*512+(widx[x % widx.size()]*c.block))==-1) S.errors++; }
             S.ops++;
         }
         sync();
@@ -226,6 +239,7 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
 }
 
 int main(int argc, char** argv){
+    signal(SIGPIPE, SIG_IGN);
     Ctx c; c.host="127.0.0.1"; c.port=3260; c.threads=4; c.points=8; c.profile="seq";
     c.window_blocks=32768; c.block=65536; c.seed=0x51; c.verify=false; c.tag="iscsi";
     std::string json_out;
