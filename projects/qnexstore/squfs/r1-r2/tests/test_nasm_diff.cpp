@@ -134,7 +134,7 @@ void diff_gf2_mul(const IAccel* nasm) {
 void diff_pair(const IAccel* nasm) {
     // Golden permutation (qtafs QubitBackend::perm_init, seed 20261215) and
     // the golden pair vector from tests/diff/qtafs-golden.json.
-    uint16_t perm[512], inv[512];
+    uint16_t perm[512];
     for (int i = 0; i < 512; ++i) perm[i] = (uint16_t)i;
     uint64_t s = 20261215;
     for (int i = 511; i > 0; --i) {
@@ -142,7 +142,6 @@ void diff_pair(const IAccel* nasm) {
         const size_t j = (size_t)(s % (uint64_t)(i + 1));
         uint16_t t = perm[i]; perm[i] = perm[j]; perm[j] = t;
     }
-    for (int i = 0; i < 512; ++i) inv[perm[i]] = (uint16_t)i;
 
     uint8_t h1[64], t1[64], t2[64], r1[64], r2[64];
     for (int i = 0; i < 64; ++i) h1[i] = (uint8_t)((i * 13 + 5) & 0xff);
