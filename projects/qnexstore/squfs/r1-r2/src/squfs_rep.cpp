@@ -271,7 +271,10 @@ int FenceDomain::acquire(uint64_t range_id, uint32_t node_id, const RepEpoch& ep
     if (it != leases_.end()) {
         const Lease& L = it->second;
         const bool same_holder = L.node == node_id && epoch_equal(L.epoch, epoch);
-        if (L.active && now_ms < L.expiry_ms && !same_holder)
+        /* self-progression: the same node advancing its epoch supersedes its
+         * own lease; a different node must wait for expiry (fencing) */
+        const bool self_newer = L.node == node_id && epoch_less(L.epoch, epoch);
+        if (L.active && now_ms < L.expiry_ms && !same_holder && !self_newer)
             return -EBUSY; /* live foreign lease: fencing stands */
     }
     Lease L;
@@ -406,6 +409,7 @@ void HeartbeatEngine::inject(const Heartbeat& hb) {
     std::lock_guard<std::mutex> lk(mu_);
     last_recv_ms_[hb.node_id] = now_ms();
     recv_count_[hb.node_id]++;
+    peer_epochs_[hb.node_id] = hb.epoch;
 }
 
 void HeartbeatEngine::publish_epoch(const RepEpoch& e) {
@@ -451,6 +455,15 @@ uint64_t HeartbeatEngine::received(uint32_t peer) const {
     std::lock_guard<std::mutex> lk(mu_);
     auto it = recv_count_.find(peer);
     return it == recv_count_.end() ? 0 : it->second;
+}
+
+bool HeartbeatEngine::peer_epoch(uint32_t peer, RepEpoch& out) const {
+    std::lock_guard<std::mutex> lk(mu_);
+    auto it = peer_epochs_.find(peer);
+    if (it == peer_epochs_.end())
+        return false;
+    out = it->second;
+    return true;
 }
 
 void HeartbeatEngine::loop() {

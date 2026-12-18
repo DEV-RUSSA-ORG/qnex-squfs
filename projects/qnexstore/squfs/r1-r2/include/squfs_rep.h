@@ -202,6 +202,8 @@ public:
     size_t alive_count() const;             /* includes self */
     uint64_t emitted() const;
     uint64_t received(uint32_t peer) const;
+    /* Epoch carried by the peer's most recent heartbeat (unset -> false). */
+    bool peer_epoch(uint32_t peer, RepEpoch& out) const;
 
 private:
     void loop();
@@ -219,6 +221,7 @@ private:
     uint64_t emitted_ = 0;
     std::map<uint32_t, uint64_t> last_recv_ms_;
     std::map<uint32_t, uint64_t> recv_count_;
+    std::map<uint32_t, RepEpoch> peer_epochs_;
     std::thread th_;
 };
 
