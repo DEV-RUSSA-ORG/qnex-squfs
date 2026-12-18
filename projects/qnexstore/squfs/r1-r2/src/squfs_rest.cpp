@@ -667,6 +667,13 @@ RestResponse RestServer::route(const RestRequest& req) {
     if (segs.size() == 1 && segs[0] == "metrics") {
         if (req.method != "GET") return err_json(405, "method not allowed");
         if (metrics_ == nullptr) return err_json(404, "metrics registry not attached");
+        if (failopen_ != nullptr) {
+            // Fail-open markers reach the external observer through the
+            // scrape itself (ADR-121 follow-up): refresh the squfs_failopen_*
+            // gauges from the attached board on every scrape.
+            std::string merr;
+            metrics_from_emergency(*metrics_, *failopen_, merr);
+        }
         RestResponse r;
         r.content_type = "text/plain; version=0.0.4; charset=utf-8";
         r.body = metrics_->scrape();

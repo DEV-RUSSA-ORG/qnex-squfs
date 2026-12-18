@@ -8,9 +8,9 @@
 namespace squfs {
 
 std::string DomainId::name() const {
-    char b[4] = {'D', '?', '\0', '\0'};
+    char b[3] = {'D', '?', '\0'};
     if (valid()) b[1] = static_cast<char>('0' + v);
-    return std::string(b, 3);
+    return std::string(b, 2); // "D0".."D7" — no trailing NUL in the string
 }
 
 const char* domain_deny_str(DomainDeny d) {

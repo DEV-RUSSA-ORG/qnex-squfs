@@ -1045,7 +1045,12 @@ struct Nfs3Server::Impl {
 
     int start(std::string* err) {
         std::string e;
-        fs = make_export_fs(opts.backend, opts.export_path, opts.readonly, &e);
+        if (opts.export_fs) {
+            // ownership transfers to the server (same lifetime as a built one)
+            fs = std::unique_ptr<IExportFs>(opts.export_fs);
+        } else {
+            fs = make_export_fs(opts.backend, opts.export_path, opts.readonly, &e);
+        }
         if (!fs) { if (err) *err = e; return -1; }
         tcp_l = tcp_listen_on(opts.bind_ip, opts.port, 64, &e);
         if (tcp_l < 0) { if (err) *err = e; return -1; }

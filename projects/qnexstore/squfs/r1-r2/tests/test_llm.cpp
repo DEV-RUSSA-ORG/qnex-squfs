@@ -52,6 +52,35 @@ bool has(const std::string& body, const std::string& needle) {
     return body.find(needle) != std::string::npos;
 }
 
+// Deterministic audit dump: the whole decision trail as one canonical string
+// (kind, value, degraded, source, reason, seq) — used to prove run-to-run
+// determinism of the policy hooks.
+std::string audit_dump(const std::vector<PolicyDecision>& a) {
+    std::string out;
+    for (const auto& d : a) {
+        out += std::to_string(static_cast<int>(d.kind)) + "|" + d.value + "|" +
+               (d.degraded ? "1" : "0") + "|" + d.source + "|" + d.reason + "|" +
+               std::to_string(d.seq) + "\n";
+    }
+    return out;
+}
+
+void run_policy_sequence(LlmEngine* engine, bool llm_up, std::string* dump_out) {
+    EmergencyMode em;
+    std::string err;
+    CHECK(em.set_service(ServiceId::Llm, llm_up, err) == 0);
+    PolicyRouter router(em);
+    router.set_engine(engine);
+    PolicyDecision d;
+    CHECK(router.decide(PolicyKind::Classify, "QNEX-SECRET data", d) == 0);
+    CHECK(router.decide(PolicyKind::Classify, "ordinary", d) == 0);
+    CHECK(router.decide_tier(0, 8, 100000, d) == 0);
+    CHECK(router.decide_tier(0, 2, 3600000, d) == 0);
+    CHECK(router.detect_anomaly("", d) == 0);
+    CHECK(router.detect_anomaly("clean subject", d) == 0);
+    *dump_out = audit_dump(router.audit());
+}
+
 } // namespace
 
 int main() {
@@ -287,6 +316,31 @@ int main() {
         srv.stop();
         remove_tree(dir);
         std::cout << "ok: degraded plane serves byte-exact data + probe markers\n";
+    }
+    // ---- Determinism of the policy hooks (release-audit wave) -------------
+    // Two fresh, identically configured planes over the same scripted op
+    // sequence must produce byte-identical audit trails — including the
+    // fail-open degraded path (llm service down -> llm_down reason).
+    {
+        std::string a1, a2, b1, b2, c1, c2;
+        HealthyEngine good;
+        run_policy_sequence(nullptr, true, &a1);
+        run_policy_sequence(nullptr, true, &a2);
+        CHECK(a1 == a2);
+        CHECK(a1.find("no_engine") != std::string::npos);
+        run_policy_sequence(&good, true, &b1); // llm answers
+        run_policy_sequence(&good, true, &b2);
+        CHECK(b1 == b2);
+        CHECK(b1.find("|llm|") != std::string::npos);
+        CHECK(b1.find("secret") == std::string::npos); // llm value wins
+        run_policy_sequence(&good, false, &c1);        // llm down -> fail-open
+        run_policy_sequence(&good, false, &c2);
+        CHECK(c1 == c2);
+        CHECK(c1.find("llm_down") != std::string::npos);
+        CHECK(c1 != b1);
+        // the fail-open path is as deterministic as the healthy one
+        CHECK(a1.find("no_engine") != std::string::npos);
+        std::cout << "ok: policy hooks deterministic (audit trails byte-identical across runs)\n";
     }
     std::cout << "TEST-LLM-SUMMARY: ALL PASS\n";
     return 0;

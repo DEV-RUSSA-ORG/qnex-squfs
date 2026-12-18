@@ -27,6 +27,7 @@ namespace squfs {
 
 class CasStore;
 class TierPool;
+class EmergencyMode; // squfs_llm.h — fail-open service board
 
 class MetricsRegistry {
 public:
@@ -83,5 +84,16 @@ int metrics_from_cas_store(MetricsRegistry& reg, const CasStore& cas, uint64_t g
 
 // Feed tier distribution: resident extent counts per tier + offline stubs.
 int metrics_from_tier_pool(MetricsRegistry& reg, const TierPool& pool, std::string& err);
+
+// Feed the fail-open board (Stage 5 task f2 follow-up, release-audit wave):
+// the emergency markers reach the external observer (Prometheus/alerting).
+// Canonical gauge names:
+//   squfs_failopen_llm_up / squfs_failopen_kms_up / squfs_failopen_gpu_up (0|1)
+//   squfs_failopen_emergency         (any service down)
+//   squfs_failopen_degraded_services (count of down services)
+//   squfs_failopen_rep_degraded      (rep lane marker, caller-driven)
+// The REST gateway refreshes these on every /metrics scrape while a board
+// is attached (RestServer::attach_failopen).
+int metrics_from_emergency(MetricsRegistry& reg, const EmergencyMode& em, std::string& err);
 
 } // namespace squfs

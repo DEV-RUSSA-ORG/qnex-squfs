@@ -5,6 +5,7 @@
 #include "squfs_crypto.h"
 #include "squfs_fs.h"
 #include "squfs_image.h"
+#include "squfs_verify.h"
 #include "squfs_wal.h"
 
 #include <algorithm>
@@ -112,6 +113,12 @@ size_t CsiAdapter::published_count(const std::string& volume_id) const {
     return r ? r->published.size() : 0;
 }
 
+size_t CsiAdapter::attached_count(const std::string& volume_id) const {
+    std::lock_guard<std::mutex> lk(mu_);
+    const VolRec* r = find(volume_id);
+    return r ? r->attached.size() : 0;
+}
+
 // ------------------------------------------------------------- Identity ---
 
 CsiStatus CsiAdapter::get_plugin_info(const CsiGetPluginInfoRequest&,
@@ -182,9 +189,10 @@ CsiStatus CsiAdapter::delete_volume(const CsiDeleteVolumeRequest& req) {
     std::lock_guard<std::mutex> lk(mu_);
     auto it = vols_.find(req.volume_id);
     if (it == vols_.end()) return CsiStatus::ok(); // CSI idempotent delete
-    if (!it->second.staged.empty() || !it->second.published.empty())
+    if (!it->second.staged.empty() || !it->second.published.empty() ||
+        !it->second.attached.empty())
         return CsiStatus::err(CsiCode::FailedPrecondition,
-                              "volume still staged/published");
+                              "volume still attached/staged/published");
     ::unlink(it->second.path.c_str());
     vols_.erase(it);
     return CsiStatus::ok();
@@ -274,7 +282,27 @@ CsiStatus CsiAdapter::validate_volume_capabilities(
 CsiStatus CsiAdapter::controller_get_capabilities(
     const CsiControllerGetCapabilitiesRequest&,
     CsiControllerGetCapabilitiesResponse& out) const {
-    out.capabilities = {"CREATE_DELETE_VOLUME", "CREATE_DELETE_SNAPSHOT", "LIST_VOLUMES"};
+    out.capabilities = {"CREATE_DELETE_VOLUME", "CREATE_DELETE_SNAPSHOT", "LIST_VOLUMES",
+                        "PUBLISH_UNPUBLISH_VOLUME"};
+    return CsiStatus::ok();
+}
+
+CsiStatus CsiAdapter::controller_publish_volume(const CsiControllerPublishVolumeRequest& req) {
+    if (req.node_id.empty())
+        return CsiStatus::err(CsiCode::InvalidArgument, "node_id empty");
+    std::lock_guard<std::mutex> lk(mu_);
+    VolRec* rec = find(req.volume_id) ? &vols_[req.volume_id] : nullptr;
+    if (!rec) return CsiStatus::err(CsiCode::NotFound, "no such volume");
+    rec->attached.insert(req.node_id); // idempotent set semantics
+    return CsiStatus::ok();
+}
+
+CsiStatus CsiAdapter::controller_unpublish_volume(const CsiControllerUnpublishVolumeRequest& req) {
+    std::lock_guard<std::mutex> lk(mu_);
+    auto it = vols_.find(req.volume_id);
+    if (it == vols_.end()) return CsiStatus::ok(); // idempotent
+    if (req.node_id.empty()) it->second.attached.clear();
+    else it->second.attached.erase(req.node_id);
     return CsiStatus::ok();
 }
 
@@ -352,6 +380,30 @@ CsiStatus CsiAdapter::node_get_info(const CsiNodeGetInfoRequest&,
 CsiStatus CsiAdapter::node_get_capabilities(const CsiNodeGetCapabilitiesRequest&,
                                             CsiNodeGetCapabilitiesResponse& out) const {
     out.capabilities = {"STAGE_UNSTAGE_VOLUME", "GET_VOLUME_STATS"};
+    return CsiStatus::ok();
+}
+
+CsiStatus CsiAdapter::node_get_volume_stats(const CsiNodeGetVolumeStatsRequest& req,
+                                            CsiNodeGetVolumeStatsResponse& out) const {
+    std::string path;
+    uint64_t capacity = 0;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        const VolRec* rec = find(req.volume_id);
+        if (!rec) return CsiStatus::err(CsiCode::NotFound, "no such volume");
+        if (rec->staged.empty() && rec->published.empty())
+            return CsiStatus::err(CsiCode::FailedPrecondition, "volume not staged/published");
+        path = rec->path;
+        capacity = rec->capacity;
+    }
+    VerifyReport rep;
+    if (verify_image_ro(path, rep) != 0 || !rep.ok)
+        return CsiStatus::err(CsiCode::Internal, "verify failed: " + rep.error);
+    uint64_t used = rep.meta_extents_used * SQUFS_EXTENT_BYTES;
+    if (used > capacity) used = capacity;
+    out.usage.capacity_bytes = capacity;
+    out.usage.used_bytes = used;
+    out.usage.available_bytes = capacity - used;
     return CsiStatus::ok();
 }
 
