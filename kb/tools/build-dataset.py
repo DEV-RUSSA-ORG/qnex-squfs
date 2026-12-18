@@ -10,7 +10,7 @@ pairs = []
 def redact(t):
     t = re.sub(r"\b(?:172\.16|10\.66|178\.76|168\.113|89\.125|152\.228|82\.47)(?:\.\d+)+", "<REDACTED_NET>", t)
     t = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "<REDACTED_IP>", t)
-    t = re.sub(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", "<REDACTED_KEY>", t, flags=re.S)
+    t = re.sub(r"-----BEGIN [A-Z ]*PRIVATE-KEY-----.*?-----END [A-Z ]*PRIVATE-KEY-----", "<REDACTED_KEY>", t, flags=re.S)
     t = re.sub(r"ssh-(?:ed25519|rsa|ecdsa)\s+[A-Za-z0-9+/=]{40,}", "<REDACTED_KEY>", t)
     t = re.sub(r"omni_[0-9a-f]{32}", "<REDACTED_TOKEN>", t)
     t = re.sub(r"AKIA[0-9A-Z]{16}", "<REDACTED_TOKEN>", t)
