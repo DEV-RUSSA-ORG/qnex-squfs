@@ -85,6 +85,18 @@ void nasm_init() {
 // joined with exact GF(2) shifts. Chain-internal stride matches the hardware
 // recurrence, so no interleave stride mismatch is possible. Buffers shorter
 // than 4 segments go through the single-chain body.
+// The NASM bodies accumulate with OR; the IAccel contract requires the
+// output buffer to be zeroed first (same semantics as the C reference).
+void nasm_pair(const uint8_t h1[64], uint8_t twin[64], const uint16_t perm[512]) {
+    std::memset(twin, 0, 64);
+    squfs_gf2_pair(h1, twin, perm);
+}
+
+void nasm_unpair(const uint8_t twin[64], uint8_t h1[64], const uint16_t inv_perm[512]) {
+    std::memset(h1, 0, 64);
+    squfs_gf2_unpair(twin, h1, inv_perm);
+}
+
 uint32_t crc32c_nasm(const void* data, size_t len) {
     const uint8_t* p = static_cast<const uint8_t*>(data);
     const size_t chunks = len / 8;
@@ -162,10 +174,10 @@ bool self_check() {
     uint8_t h1[64], t1[64], t2[64], r1[64], r2[64];
     for (int i = 0; i < 64; ++i) h1[i] = (uint8_t)(i * 13 + 5);
     gf2_pair_c(h1, t1, perm);
-    squfs_gf2_pair(h1, t2, perm);
+    nasm_pair(h1, t2, perm);
     if (std::memcmp(t1, t2, 64) != 0) { std::fprintf(stderr, "squfs-accel: pair self-check failed\n"); return false; }
     gf2_unpair_c(t1, r1, inv);
-    squfs_gf2_unpair(t1, r2, inv);
+    nasm_unpair(t1, r2, inv);
     if (std::memcmp(r1, r2, 64) != 0 || std::memcmp(r1, h1, 64) != 0) {
         std::fprintf(stderr, "squfs-accel: unpair self-check failed\n");
         return false;
@@ -198,8 +210,8 @@ const IAccel* squfs_accel_nasm_probe() {
             p->gf2_mul64 = squfs_gf2_mul64_pclmul;
             p->caps |= kAccelCapGf2Pclmul;
         }
-        p->pair = squfs_gf2_pair;
-        p->unpair = squfs_gf2_unpair;
+        p->pair = nasm_pair;
+        p->unpair = nasm_unpair;
         if (!self_check()) return;
         result = p;
     });
