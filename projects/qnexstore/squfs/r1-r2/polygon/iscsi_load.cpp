@@ -27,6 +27,7 @@ static void die(const char* m){ std::fprintf(stderr,"iscsi_load: %s\n",m); std::
 static void put_be32(uint8_t* p, uint32_t v){ p[0]=v>>24; p[1]=v>>16; p[2]=v>>8; p[3]=v; }
 
 static int read_full_to(int fd, void* buf, size_t n, int ms){
+    if(ms<120000) ms=120000;
     uint8_t* p=(uint8_t*)buf; size_t g=0;
     auto t0=std::chrono::steady_clock::now();
     while(g<n){
@@ -38,6 +39,7 @@ static int read_full_to(int fd, void* buf, size_t n, int ms){
     return 0;
 }
 static int write_full_to(int fd, const void* buf, size_t n, int ms){
+    if(ms<120000) ms=120000;
     const uint8_t* p=(const uint8_t*)buf; size_t s=0;
     auto t0=std::chrono::steady_clock::now();
     while(s<n){
@@ -68,6 +70,7 @@ static bool check_matrix(const std::vector<uint8_t>& buf, uint64_t base, uint32_
 struct Ini {
     int fd=-1; uint64_t seq_=0;
     int connect_to(const char* ip, uint16_t port, int ms){
+        if(ms<10000) ms=10000;
         fd=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
         if(fd<0) return -1;
         sockaddr_in sa{}; sa.sin_family=AF_INET; sa.sin_port=htons(port);
@@ -142,8 +145,10 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
     const uint32_t total=last+1;
     const uint32_t nblk=c.block/512;
     if(c.block==0||c.block%512||nblk==0||nblk>65535) die("--block must be 512..33423360, multiple of 512");
-    const uint64_t win=std::min<uint64_t>(c.window_blocks, total);
-    const uint64_t base=((uint64_t)point_idx*win)%(total>win?total-win:1);
+    const uint64_t guard=655360/512; // SQUFS01 metadata region (superblocks+WAL) in LBAs
+    const uint64_t win=std::min<uint64_t>(c.window_blocks, total>guard+1?total-guard:total);
+    const uint64_t span=(win&&total>guard+win)?total-guard-win:1;
+    const uint64_t base=guard+(((uint64_t)point_idx*win)%span);
     const uint32_t s=c.seed+uint32_t(point_idx)*2654435761u;
     const uint64_t range=win*512;
     std::vector<uint8_t> buf(c.block);
