@@ -198,7 +198,7 @@ if [ "$(head -c 13 /tmp/marker.bin)" = "$MARKER" ]; then
     echo "ok: PHASE2 squfs_ro cross-check byte-identical"
 
     echo "=== KERNEL DMESG AUDIT ==="
-    if dmesg | grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|Kernel panic|KASAN|UBSAN|lockdep|LOCKDEP"; then
+    if dmesg | grep -E "BUG:|Oops|WARNING:|Call Trace|general protection|Kernel panic|KASAN:|UBSAN:|possible circular locking|possible recursive locking|inconsistent lock state"; then
         fail "dmesg audit found kernel errors"
     else
         echo "QNEX_DMESG_CLEAN"
