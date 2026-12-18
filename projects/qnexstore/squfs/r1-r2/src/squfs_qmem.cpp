@@ -5,6 +5,7 @@
 // qnexqmem.cpp and QubitBackend (qnexstor.cpp:338-557); CPU-only recovery
 // path (canon invariant 3), no network, no external state.
 #include "squfs_qmem.h"
+#include "squfs_accel.h"
 #include "squfs_crypto.h"
 #include <cerrno>
 #include <cstring>
@@ -74,19 +75,15 @@ Duplet& Qmem::at(int plane, int lane) {
 }
 
 void Qmem::pair(const uint8_t h1[DUPLET_BYTES], uint8_t twin[DUPLET_BYTES]) const {
-    std::memset(twin, 0, DUPLET_BYTES);
-    for (int i = 0; i < PERM_BITS; ++i) {
-        uint8_t bit = (uint8_t)((h1[i >> 3] >> (i & 7)) & 1);
-        if (bit) twin[perm_[i] >> 3] |= (uint8_t)(1u << (perm_[i] & 7));
-    }
+    // ЭТАП 6: dispatched through the accelerator plugin (NASM bit-permutation
+    // on x86_64, portable reference elsewhere; byte-exact gate in
+    // tests/test_nasm_diff).
+    accel_pair(h1, twin, perm_);
 }
 
 void Qmem::unpair(const uint8_t twin[DUPLET_BYTES], uint8_t h1[DUPLET_BYTES]) const {
-    std::memset(h1, 0, DUPLET_BYTES);
-    for (int i = 0; i < PERM_BITS; ++i) {
-        uint8_t bit = (uint8_t)((twin[perm_[i] >> 3] >> (perm_[i] & 7)) & 1);
-        if (bit) h1[i >> 3] |= (uint8_t)(1u << (i & 7));
-    }
+    // Same table as pair (qtafs unpair_gf2 semantics): h1[i] = twin[perm_[i]].
+    accel_unpair(twin, h1, perm_);
 }
 
 bool Qmem::h1_ok(const Duplet& d) const {

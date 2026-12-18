@@ -11,7 +11,8 @@ LIB_OBJS := $(BUILD)/squfs_crypto.o $(BUILD)/squfs_image.o $(BUILD)/squfs_wal.o 
             $(BUILD)/squfs_net.o $(BUILD)/squfs_scsi.o $(BUILD)/squfs_target_iscsi.o \
             $(BUILD)/squfs_nfsd.o $(BUILD)/squfs_smbd.o $(BUILD)/squfs_backend.o $(BUILD)/squfs_tier.o \
             $(BUILD)/squfs_cas.o $(BUILD)/squfs_snap.o $(BUILD)/squfs_rep.o \
-            $(BUILD)/squfs_failmodel.o $(BUILD)/squfs_pqc.o $(BUILD)/squfs_mtele.o
+            $(BUILD)/squfs_failmodel.o $(BUILD)/squfs_pqc.o $(BUILD)/squfs_mtele.o \
+            $(BUILD)/squfs_spsc.o
 BINS     := $(BUILD)/squfs $(BUILD)/squfs-probe $(BUILD)/squfs-verify $(BUILD)/squfs-target $(BUILD)/squfs-nfsd $(BUILD)/squfs-smbd
 TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $(BUILD)/test_superblock \
             $(BUILD)/test_wal_crash $(BUILD)/test_corruption $(BUILD)/test_probe \
@@ -24,7 +25,7 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
             $(BUILD)/test_snap $(BUILD)/test_snap_crash $(BUILD)/test_snap_gc $(BUILD)/test_meta_fuzz \
             $(BUILD)/test_qmem_kmod_diff $(BUILD)/test_qmem_kmod_lifecycle $(BUILD)/test_rep_fencing \
             $(BUILD)/test_failmodel $(BUILD)/test_pqc $(BUILD)/test_mtele $(BUILD)/test_tele_ref_e2e \
-            $(BUILD)/test_split_brain
+            $(BUILD)/test_split_brain $(BUILD)/test_spsc
 
 # ЭТАП 5 (autonomous stage5), task a: domain access graph D0..D7 — isolated
 # access contexts over volumes/extents with explicit one-way bridges (ADR-121).
@@ -52,7 +53,8 @@ TSAN_CXXFLAGS := -fsanitize=thread -g -O1 -std=c++17 -Wall -Wextra -Werror -Iinc
 TSAN_LIB_OBJS := $(LIB_OBJS:$(BUILD)/%=$(TSAN_BUILD)/%)
 TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target $(TSAN_BUILD)/test_snap_gc \
                  $(TSAN_BUILD)/test_smbd \
-                 $(TSAN_BUILD)/test_rep_fencing $(TSAN_BUILD)/test_pqc $(TSAN_BUILD)/test_split_brain
+                 $(TSAN_BUILD)/test_rep_fencing $(TSAN_BUILD)/test_pqc $(TSAN_BUILD)/test_split_brain \
+                 $(TSAN_BUILD)/test_spsc
 # task b: the REST gateway server is factually multithreaded (thread per
 # connection) -> mandatory TSan contour target (ADR-117).
 # task d: the metrics registry is shared across the server's connection
@@ -121,6 +123,52 @@ tsan: $(TSAN_TESTS)
 RW_TESTS := $(BUILD)/test_vfs_rw_alloc $(BUILD)/test_vfs_rw_rename \
             $(BUILD)/test_vfs_rw_truncate $(BUILD)/test_vfs_rw_write
 all: $(RW_TESTS)
+
+# --- ЭТАП 6 (stage6, wave squfs-autonomous-stage6): accelerator framework ---
+# NASM hot paths build only on x86_64 hosts; everywhere else the "c" plugin
+# is the whole story. Additive block: existing lists/rules are only appended.
+ARCH := $(shell uname -m)
+ifeq ($(ARCH),x86_64)
+NASM_OBJS := $(BUILD)/nasm/squfs_crc32c.o $(BUILD)/nasm/squfs_copy.o $(BUILD)/nasm/squfs_gf2.o
+else
+NASM_OBJS :=
+endif
+TSAN_NASM_OBJS := $(NASM_OBJS:$(BUILD)/%=$(TSAN_BUILD)/%)
+
+LIB_OBJS += $(BUILD)/squfs_accel.o $(BUILD)/squfs_accel_c.o $(BUILD)/squfs_accel_nasm.o \
+            $(BUILD)/squfs_bench.o $(NASM_OBJS)
+TSAN_LIB_OBJS += $(TSAN_BUILD)/squfs_accel.o $(TSAN_BUILD)/squfs_accel_c.o \
+                 $(TSAN_BUILD)/squfs_accel_nasm.o $(TSAN_BUILD)/squfs_bench.o $(TSAN_NASM_OBJS)
+TESTS += $(BUILD)/test_accel $(BUILD)/test_nasm_diff $(BUILD)/test_bench
+DEPS  += $(NASM_OBJS:.o=.d)
+
+# The original test/bin/TSan link rules were parsed before these objects
+# entered LIB_OBJS/TSAN_LIB_OBJS; their recipes expand those variables
+# lazily, so the new objects must be made explicit prerequisites here
+# (append-only: no existing rule is rewritten).
+$(BINS) $(TESTS): $(BUILD)/squfs_accel.o $(BUILD)/squfs_accel_c.o $(BUILD)/squfs_accel_nasm.o $(BUILD)/squfs_bench.o $(NASM_OBJS)
+$(TSAN_TESTS): $(TSAN_BUILD)/squfs_accel.o $(TSAN_BUILD)/squfs_accel_c.o $(TSAN_BUILD)/squfs_accel_nasm.o $(TSAN_BUILD)/squfs_bench.o $(TSAN_NASM_OBJS)
+
+# The original `all:` line was parsed before this += took effect, so the new
+# tests are wired into all explicitly (same pattern as RW_TESTS above).
+all: $(BUILD)/test_accel $(BUILD)/test_nasm_diff $(BUILD)/test_bench
+
+$(BUILD)/nasm/%.o: nasm/%.asm | $(BUILD)
+	mkdir -p $(BUILD)/nasm
+	nasm -f elf64 $< -o $@
+
+$(TSAN_BUILD)/nasm/%.o: nasm/%.asm | $(TSAN_BUILD)
+	mkdir -p $(TSAN_BUILD)/nasm
+	nasm -f elf64 $< -o $@
+
+# Pattern-rule products not mentioned textually are deleted as intermediates
+# (same reason as the .SECONDARY line for the TSAN tree above).
+.SECONDARY: $(NASM_OBJS) $(TSAN_NASM_OBJS)
+
+all: $(BUILD)/squfs-bench
+
+$(BUILD)/squfs-bench: src/squfs_bench_main.cpp $(LIB_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
 
 kmod:
 	$(MAKE) -C kmod

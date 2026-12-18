@@ -14,7 +14,8 @@ cd "$(dirname "$0")/.."
 IMAGE="localhost/squfs-r1r2-builder:debian12"
 # Stage 5 (ADR-121): the REST gateway and the metrics registry are factually
 # multithreaded -> part of the mandatory contour (see Makefile TSAN_TESTS).
-TSAN_TARGETS="${TSAN_TARGETS:-test_cas_hardening test_iscsi_target test_snap_gc test_smbd test_rep_fencing test_pqc test_split_brain test_rest test_metrics}"
+# Stage 6 (ADR-122): SPSC ring is factually multithreaded (producer/consumer).
+TSAN_TARGETS="${TSAN_TARGETS:-test_cas_hardening test_iscsi_target test_snap_gc test_smbd test_rep_fencing test_pqc test_split_brain test_rest test_metrics test_spsc}"
 TSAN_OPTIONS="${TSAN_OPTIONS:-halt_on_error=1 second_deadlock_stack=1 report_bugs=1 history_size=7}"
 SECOPTS="--security-opt seccomp=unconfined"
 

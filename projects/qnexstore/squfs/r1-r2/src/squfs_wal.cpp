@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "squfs_wal.h"
+#include "squfs_accel.h"
 #include "squfs_crypto.h"
 #include <algorithm>
 #include <cerrno>
@@ -89,7 +90,7 @@ int WalEngine::write_quantum(uint64_t offset, const uint8_t data[SQUFS_QUANTUM_B
     uint64_t base = offset - (offset % SQUFS_EXTENT_BYTES);
     if (img_.read_at(base, extent, sizeof(extent)) != 0) return -EIO;
     uint32_t idx = static_cast<uint32_t>((offset % SQUFS_EXTENT_BYTES) / SQUFS_QUANTUM_BYTES);
-    std::memcpy(extent + idx * SQUFS_QUANTUM_BYTES, data, SQUFS_QUANTUM_BYTES);
+    accel_copy(extent + idx * SQUFS_QUANTUM_BYTES, data, SQUFS_QUANTUM_BYTES);
     return write_extent(base, extent, 1u << idx);
 }
 
@@ -115,7 +116,7 @@ int WalEngine::write_extent(uint64_t extent_offset, const uint8_t extent[SQUFS_E
         hdr.quanta[i].crc32c = crc32c(q, SQUFS_QUANTUM_BYTES);
         streebog256(q, SQUFS_QUANTUM_BYTES, hdr.quanta[i].streebog);
         hdr.quanta[i].offset_in_extent = i * SQUFS_QUANTUM_BYTES;
-        std::memcpy(combined + i * SQUFS_QUANTUM_BYTES, q, SQUFS_QUANTUM_BYTES);
+        accel_copy(combined + i * SQUFS_QUANTUM_BYTES, q, SQUFS_QUANTUM_BYTES);
     }
     streebog256(combined, sizeof(combined), hdr.extent_streebog);
     seal_wal_header(hdr);
@@ -128,7 +129,7 @@ int WalEngine::write_extent(uint64_t extent_offset, const uint8_t extent[SQUFS_E
     if (img_.read_at(extent_offset, old_extent, sizeof(old_extent)) != 0) return -EIO;
     for (uint32_t i = 0; i < SQUFS_QUANTA_PER_EXT; ++i) {
         if (valid_mask & (1u << i))
-            std::memcpy(old_extent + i * SQUFS_QUANTUM_BYTES, extent + i * SQUFS_QUANTUM_BYTES, SQUFS_QUANTUM_BYTES);
+            accel_copy(old_extent + i * SQUFS_QUANTUM_BYTES, extent + i * SQUFS_QUANTUM_BYTES, SQUFS_QUANTUM_BYTES);
     }
     if (img_.write_at(extent_offset, old_extent, sizeof(old_extent)) != 0) return -EIO;
     if (hit(FaultPoint::AfterExtentWrite)) return -EINTR;
@@ -181,7 +182,7 @@ int WalEngine::write_meta_typed(const MetaTarget* targets, uint32_t count, uint3
         hdr.quanta[i].offset_in_extent = (i < count)
             ? static_cast<uint32_t>(targets[i].quantum_offset / SQUFS_QUANTUM_BYTES)
             : 0;
-        std::memcpy(combined + i * SQUFS_QUANTUM_BYTES, q, SQUFS_QUANTUM_BYTES);
+        accel_copy(combined + i * SQUFS_QUANTUM_BYTES, q, SQUFS_QUANTUM_BYTES);
     }
     streebog256(combined, sizeof(combined), hdr.extent_streebog);
     seal_wal_header(hdr);
@@ -257,7 +258,7 @@ int WalEngine::replay(ReplayStats* stats) {
             uint8_t h[32];
             streebog256(qbuf, sizeof(qbuf), h);
             if (std::memcmp(h, hdr.quanta[i].streebog, 32) != 0) return -EIO;
-            std::memcpy(combined + i * SQUFS_QUANTUM_BYTES, qbuf, SQUFS_QUANTUM_BYTES);
+            accel_copy(combined + i * SQUFS_QUANTUM_BYTES, qbuf, SQUFS_QUANTUM_BYTES);
         }
         uint8_t eh[32];
         streebog256(combined, sizeof(combined), eh);
@@ -281,7 +282,7 @@ int WalEngine::replay(ReplayStats* stats) {
             if (img_.read_at(hdr.extent_offset, merged, sizeof(merged)) != 0) return -EIO;
             for (uint32_t i = 0; i < SQUFS_QUANTA_PER_EXT; ++i) {
                 if (hdr.valid_mask & (1u << i))
-                    std::memcpy(merged + i * SQUFS_QUANTUM_BYTES,
+                    accel_copy(merged + i * SQUFS_QUANTUM_BYTES,
                                 combined + i * SQUFS_QUANTUM_BYTES, SQUFS_QUANTUM_BYTES);
             }
             if (img_.write_at(hdr.extent_offset, merged, sizeof(merged)) != 0) return -EIO;
