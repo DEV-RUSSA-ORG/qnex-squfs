@@ -162,7 +162,7 @@ bool self_check() {
         if (std::memcmp(d1, d2, len) != 0) { std::fprintf(stderr, "squfs-accel: xor self-check failed len=%zu\n", len); return false; }
     }
     // gf2 permutation against the reference on a deterministic table
-    uint16_t perm[512], inv[512];
+    uint16_t perm[512];
     for (int i = 0; i < 512; ++i) perm[i] = (uint16_t)i;
     uint64_t s = 20261215;
     for (int i = 511; i > 0; --i) {
@@ -170,7 +170,6 @@ bool self_check() {
         const size_t j = (size_t)(s % (uint64_t)(i + 1));
         uint16_t t = perm[i]; perm[i] = perm[j]; perm[j] = t;
     }
-    for (int i = 0; i < 512; ++i) inv[perm[i]] = (uint16_t)i;
     uint8_t h1[64], t1[64], t2[64], r1[64], r2[64];
     for (int i = 0; i < 64; ++i) h1[i] = (uint8_t)(i * 13 + 5);
     gf2_pair_c(h1, t1, perm);
