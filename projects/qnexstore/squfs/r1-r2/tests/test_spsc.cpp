@@ -90,7 +90,7 @@ void test_batch_boundaries() {
 
     // The first 8 must come back in order; nothing was lost or duplicated.
     CHECK(ring.pop_some(out, 8) == 8);
-    for (int i = 0; i < 8; ++i) CHECK(out[i] == 0x100 + i);
+    for (int i = 0; i < 8; ++i) CHECK(out[i] == static_cast<uint32_t>(0x100 + i));
 }
 
 void test_saturation_multithread() {
@@ -174,7 +174,8 @@ void test_biodring() {
     CHECK(dring.submit_batch(batch, 256) == 256);
     CHECK(dring.full());
     CHECK(dring.submit(batch[0]) == false);
-    CHECK(dring.fetch_batch(out ? &out : &out, 0) == 0);
+    BioDesc zero_probe;
+    CHECK(dring.fetch_batch(&zero_probe, 0) == 0);
 
     BioDesc got[256];
     CHECK(dring.fetch_batch(got, 256) == 256);
