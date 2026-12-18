@@ -20,6 +20,8 @@
 
 namespace squfs {
 
+class IExportFs; // squfs_nfsd.h — the shared storage adapter contract
+
 struct SmbdOptions {
     std::string export_path;              // path handed to the backend as root
     std::string backend = "posix";
@@ -27,6 +29,10 @@ struct SmbdOptions {
     uint16_t port = 445;                  // port 0 = ephemeral (tests)
     bool readonly = false;
     std::string share_name = "squfs";     // the single exported tree name
+    // Release-audit wave: optional injected storage adapter (same contract as
+    // the NFSv3 front-end; e.g. a domain-guarded IExportFs). When null the
+    // server builds one from backend/export_path as before. Ownership transfers to the server at start().
+    IExportFs* export_fs = nullptr;
 };
 
 class Smb2Server {
