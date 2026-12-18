@@ -137,8 +137,23 @@ if [ "$(head -c 13 /tmp/marker.bin)" = "$MARKER" ]; then
     echo "=== PHASE 2: post-reset verification ==="
 
     dd if=/dev/vda of=/tmp/post.img bs=1M skip=8 count=56 2>/dev/null || fail "extract image from vda"
-    /squfs verify /tmp/post.img --json | tee /tmp/verify2.json | grep -q '"ok": true' \
-        || fail "user-space verify of the post-reset image"
+    /squfs verify /tmp/post.img --json > /tmp/verify2.json 2>&1
+    vrc=$?
+    echo "DBG verify rc=$vrc"
+    cat /tmp/verify2.json
+    if ! grep -q '"ok": true' /tmp/verify2.json; then
+        DOFF=$(( 655360 + 16 * 8192 ))
+        /squfs read /tmp/post.img --offset 655360 --len 8192 --out /tmp/bm0.bin 2>/dev/null
+        echo "DBG bitmap q0 head:"; od -Ax -tx1 -N64 /tmp/bm0.bin
+        echo "DBG bitmap bits[0..23]:"; od -An -tx1 -j128 -N24 /tmp/bm0.bin
+        /squfs read /tmp/post.img --offset 720896 --len 1024 --out /tmp/itab0.bin 2>/dev/null
+        echo "DBG itab q0 (slots 0..3, 256B each):"
+        od -Ax -tx1 -N1024 /tmp/itab0.bin
+        /squfs read /tmp/post.img --offset $(( DOFF + 0 * 65536 )) --len 8192 --out /tmp/rootq.bin 2>/dev/null
+        echo "DBG root extent 0 quantum 0 head (128B):"
+        od -Ax -tx1 -N128 /tmp/rootq.bin
+        fail "user-space verify of the post-reset image"
+    fi
     echo "ok: PHASE2 user-space verify of the post-reset image"
 
     gen_src_tree

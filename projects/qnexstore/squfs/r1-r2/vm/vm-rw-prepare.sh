@@ -42,7 +42,7 @@ podman run --rm --network=none --cpus=4 --memory=8g -v "$WORK:/work:Z" -w /work/
         exit 1
     fi
     cp kmod/squfs_vfs_rw.ko kmod/squfs_vfs_ro.ko /work/build/
-    cp build/squfs build/test_vfs_hash /work/build/
+    cp build/squfs build/test_vfs_hash build/test_vfs_extentmap /work/build/
     {
         echo 'QEMU version: recorded on ai.lan host in logs/qemu-version.txt'
         g++ --version | head -1
@@ -55,7 +55,7 @@ podman run --rm --network=none --cpus=4 --memory=8g -v "$WORK:/work:Z" -w /work/
     } > /work/build/versions.txt
 "
 
-cp "$BUILD/squfs" "$BUILD/test_vfs_hash" "$BUILD/squfs_vfs_rw.ko" "$BUILD/squfs_vfs_ro.ko" "$ROOTFS/"
+cp "$BUILD/squfs" "$BUILD/test_vfs_hash" "$BUILD/test_vfs_extentmap" "$BUILD/squfs_vfs_rw.ko" "$BUILD/squfs_vfs_ro.ko" "$ROOTFS/"
 ln -sf squfs "$ROOTFS/squfs-probe"
 ln -sf squfs "$ROOTFS/squfs-verify"
 cp "$SRC/vm/vm-rw-init.sh" "$ROOTFS/init"
