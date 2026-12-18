@@ -202,7 +202,9 @@ static uint64_t now_s(){
     return duration_cast<seconds>(steady_clock::now().time_since_epoch()).count();
 }
 
-static void run_point(const Ctx& c, long point_idx, Stats& S){
+static void run_point(const Ctx& c_, long point_idx, Stats& S){
+    Ctx c=c_;
+    if(!c.mount_port) c.mount_port=c.port;
     int fd=tcp_connect(c.host.c_str(),c.mount_port);
     Rpc rpc(fd);
     std::vector<uint8_t> st;
