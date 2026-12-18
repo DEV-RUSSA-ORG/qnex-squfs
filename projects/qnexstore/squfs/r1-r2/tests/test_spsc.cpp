@@ -44,22 +44,21 @@ void test_basic_edges() {
     CHECK(!ring.try_pop(v));
 
     // Interleaved push/pop across the wrap-around (capacity 4, mask 3):
-    // sequence deliberately crosses the index boundary several times.
+    // keep the ring near-full but never overflow; batches are capped by
+    // free_slots exactly like the producer on a saturated bio path.
     uint64_t expect = 0;
     uint64_t next = 0;
-    for (int step = 0; step < 1000; ++step) {
-        const unsigned mode = static_cast<unsigned>(step) % 3;
-        if (mode == 0) {
-            CHECK(ring.try_push(next++));
-        } else if (mode == 1) {
-            uint64_t batch[3] = {next, next + 1, next + 2};
-            const size_t want = 2;
-            const size_t got = ring.push_some(batch, want);
-            CHECK(got == 2);
-            next += 2;
-        } else {
+    for (int step = 0; step < 2000; ++step) {
+        uint64_t v;
+        if ((step % 3) == 2 || ring.full()) {
             CHECK(ring.try_pop(v));
             CHECK(v == expect++);
+        } else {
+            const size_t want = (ring.free_slots() >= 2 && (step & 1)) ? 2 : 1;
+            uint64_t batch[2] = {next, next + 1};
+            const size_t got = ring.push_some(batch, want);
+            CHECK(got == want);
+            next += got;
         }
         CHECK(ring.available() == next - expect);
     }
