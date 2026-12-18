@@ -26,6 +26,7 @@
 | (b) | a063e2e | PASS=46 FAIL=0 | runs=7 findings=0 |
 | (c+d) | be05af7 | PASS=48 FAIL=0 | runs=7 findings=0 |
 | (e+f) | 7cca3e8 | PASS=50 FAIL=0 | runs=9 findings=0 |
+| финал | HEAD 37cdfd7 | PASS=50 FAIL=0 | runs=9 findings=0 |
 
 Волна добавила 6 бинарных гейтов (test_domains/rest/grpc_stub/metrics/csi/llm); базовый контур r2-r6 не пострадал; TSan-контур расширен до 9 целей (test_rest, test_metrics — фактически многопоточные).
 
