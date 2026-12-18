@@ -47,7 +47,9 @@ cpu_finish() { # $1=outfile $2=server-pid
 import sys
 d={}
 for line in open(sys.argv[1]):
-    k,v=line.split()
+    parts=line.split()
+    if len(parts)!=2: continue
+    k,v=parts
     d[k]=int(v)
 dt=d.get("T1",0)-d.get("T0",0)
 dp=d.get("P1",0)-d.get("P0",0)
@@ -58,9 +60,10 @@ EOF
 
 run_case() { # $1=name $2=host $3=port $4=mount_port $5=profile $6=block $7=range $8=threads $9=points
   local name=$1 host=$2 port=$3 mport=$4 prof=$5 blk=$6 rng=$7 thr=$8 pts=$9
+  local exp=/; [ "$name" = kernel ] && exp=/exp-kernel   # kernel nfsd exports the tmpfs path; squfs-nfsd serves its root
   echo "[phase4] case $name profile=$prof host=$host:$port mport=$mport"
   cpu_wrap "$OUT/$name-$prof.cpu" ""
-  "$BIN/nfs_load" --host "$host" --port "$port" --mount-port "$mport" --export / \
+  "$BIN/nfs_load" --host "$host" --port "$port" --mount-port "$mport" --export "$exp" \
     --threads "$thr" --points "$pts" --profile "$prof" --block "$blk" --range "$rng" \
     --verify --tag "p4-$name" --json "$OUT/$name-$prof.json" > "$OUT/$name-$prof.out" 2>&1
   cpu_finish "$OUT/$name-$prof.cpu" ""

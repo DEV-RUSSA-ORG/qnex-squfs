@@ -79,9 +79,15 @@ struct Rpc {
     XdrR call(uint32_t prog,uint32_t vers,uint32_t proc,const XdrW& args,std::vector<uint8_t>& st){
         XdrW w; uint32_t x=++xid;
         w.u32(x); w.u32(0); w.u32(2); w.u32(prog); w.u32(vers); w.u32(proc);
-        w.u32(0); w.u32(0); w.u32(0); w.u32(0);
+        // AUTH_UNIX credential (flavor 1): kernel nfsd with sec=sys rejects AUTH_NONE
+        // (ЭТАП 7 ФАЗА 4 finding); squfs-nfsd accepts both.
+        XdrW cr; cr.u32(0); cr.str("nfsload"); cr.u32(0); cr.u32(0); cr.u32(0); // stamp,name,uid=0,gid=0,no aux
+        w.u32(1); w.u32(uint32_t(cr.b.size()));
+        w.b.insert(w.b.end(),cr.b.begin(),cr.b.end());
+        w.u32(0); w.u32(0); // verifier AUTH_NONE
         w.b.insert(w.b.end(),args.b.begin(),args.b.end());
         uint8_t rm[4]; p_be32(rm,0x80000000u|uint32_t(w.b.size()));
+        if(getenv("NFS_DBG")){ std::fprintf(stderr,"[rm] frag=%08x body(%zu):",g_be32(rm),w.b.size()); for(size_t i=0;i<w.b.size();++i) std::fprintf(stderr,"%02x",w.b[i]); std::fprintf(stderr,"\n"); }
         if(write_full(fd,rm,4)||write_full(fd,w.b.data(),w.b.size())) die("rpc write");
         uint8_t rrm[4];
         if(read_full(fd,rrm,4)) die("rpc read rm");
@@ -92,7 +98,11 @@ struct Rpc {
         XdrR r(st.data(),mlen);
         uint32_t rx,mt,rs,vf,vl,as;
         if(!r.u32(rx)||!r.u32(mt)||!r.u32(rs)||!r.u32(vf)||!r.u32(vl)||!r.u32(as)) die("rpc reply hdr");
-        if(rx!=x||mt!=1||rs!=0||as!=0) die("rpc reply rejected");
+        if(rx!=x||mt!=1||rs!=0||as!=0)
+            die((std::string("rpc reply rejected: rx=")+std::to_string(rx)+" x="+std::to_string(x)+
+                 " mt="+std::to_string(mt)+" rs="+std::to_string(rs)+" as="+std::to_string(as)+
+                 " vf="+std::to_string(vf)+" vl="+std::to_string(vl)+
+                 " prog="+std::to_string(prog)+" vers="+std::to_string(vers)+" proc="+std::to_string(proc)).c_str());
         if(!r.skip((vl+3u)&~3u)) die("rpc verf skip");
         return XdrR(st.data()+r.off, mlen-r.off);
     }
@@ -101,9 +111,18 @@ struct Rpc {
 static int tcp_connect(const char* ip, uint16_t port){
     int fd=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
     if(fd<0) die("socket");
+    // Kernel nfsd rejects root AUTH_UNIX creds from non-reserved ports for
+    // requests without export context (ФАЗА 4 finding); bind a privileged
+    // source port when permitted (root in the phase4 container). Non-root
+    // callers (squfs-nfsd matrix on ai.lan) fall back to an ephemeral port.
+    sockaddr_in la{}; la.sin_family=AF_INET; la.sin_addr.s_addr=htonl(INADDR_ANY);
+    for(int p=1023;p>=512;--p){
+        la.sin_port=htons(uint16_t(p));
+        if(bind(fd,(sockaddr*)&la,sizeof(la))==0) break;
+    }
     sockaddr_in sa{}; sa.sin_family=AF_INET; sa.sin_port=htons(port);
     if(inet_pton(AF_INET,ip,&sa.sin_addr)!=1) die("bad --host");
-    if(connect(fd,(sockaddr*)&sa,sizeof(sa))){ std::fprintf(stderr,"nfs_load: connect %s:%u failed\n",ip,port); std::exit(1);} 
+    if(connect(fd,(sockaddr*)&sa,sizeof(sa))){ std::fprintf(stderr,"nfs_load: connect %s:%u failed\n",ip,port); std::exit(1);}
     return fd;
 }
 
@@ -218,10 +237,19 @@ static void run_point(const Ctx& c_, long point_idx, Stats& S){
         close(fd);
         fd=tcp_connect(c.host.c_str(),c.port);
         rpc=Rpc(fd);
-        XdrW a2; a2.str(c.export_path);
-        XdrR rep2=rpc.call(PROG_MNT,3,1,a2,st);
-        uint32_t st2; if(!rep2.u32(st2)||st2!=0) die("MNT2 refused");
-        std::vector<uint8_t> root; if(!rep2.opaque(root)) die("MNT2 fh");
+        std::vector<uint8_t> root;
+        if(c.mount_port==c.port){
+            // squfs-nfsd serves MOUNT on the NFS port: re-MNT there (historic flow)
+            XdrW a2; a2.str(c.export_path);
+            XdrR rep2=rpc.call(PROG_MNT,3,1,a2,st);
+            uint32_t st2; if(!rep2.u32(st2)||st2!=0) die("MNT2 refused");
+            if(!rep2.opaque(root)) die("MNT2 fh");
+        } else {
+            // kernel-NFS: mountd answered on its own port; the fh from MNT is the
+            // root handle for NFS calls on c.port (re-MNT there = PROG_MISMATCH,
+            // kernel nfsd has no MOUNT program — ЭТАП 7 ФАЗА 4 finding).
+            root=probe;
+        }
         std::string name="sess-"+c.tag+"-"+std::to_string(point_idx)+".dat";
         std::vector<uint8_t> fhfile;
         if(!nfs_lookup(rpc,root,name,fhfile,st)){
@@ -298,6 +326,7 @@ int main(int argc, char** argv){
         auto next=[&](){ if(i+1>=argc) die("missing value"); return std::string(argv[++i]); };
         if(k=="--host") c.host=next();
         else if(k=="--port") c.port=uint16_t(std::atoi(next().c_str()));
+        else if(k=="--mount-port") c.mount_port=uint16_t(std::atoi(next().c_str()));
         else if(k=="--export") c.export_path=next();
         else if(k=="--threads") c.threads=std::atoi(next().c_str());
         else if(k=="--points") c.points=std::atol(next().c_str());
