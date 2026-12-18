@@ -39,10 +39,10 @@ int main(int argc, char** argv) {
     }
     if (path.empty()) { usage(argv[0]); return 2; }
 
-    accel_init();
+    squfs::accel_init();
     std::printf("BENCH-HEADER accel=%s caps=0x%llx size=%" PRIu64 " block=%u\n",
-                accel_current()->name,
-                (unsigned long long)accel_current()->caps, size, block);
+                squfs::accel_current()->name,
+                (unsigned long long)squfs::accel_current()->caps, size, block);
 
     int rc = 0;
     const bool do_plain = mode_s == "plain" || mode_s == "both";
