@@ -130,9 +130,12 @@ struct Ctx {
     std::string host, profile, tag;
     uint16_t port; int threads; long points;
     uint32_t window_blocks; uint32_t block; uint32_t seed; bool verify;
+    bool write_verify = false;        // immediate readback after each write chunk (ЭТАП 7 debug)
+    uint64_t plane_offset_blocks = 0; // disjoint LBA span per profile (matrix cross-profile geometry)
 };
 struct Stats {
     std::atomic<uint64_t> bytes{0}, ops{0}, errors{0}, mismatches{0}, rd_bytes{0}, wr_bytes{0};
+    std::atomic<uint64_t> wr_mismatches{0}; // write_verify failures (write-side vs read-side split)
 };
 
 static void run_point(const Ctx& c, long point_idx, Stats& S){
@@ -158,8 +161,9 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
     if(c.block==0||c.block%512||nblk==0||nblk>65535) die("--block must be 512..33423360, multiple of 512");
     const uint64_t guard=655360/512; // SQUFS01 metadata region (superblocks+WAL) in LBAs
     const uint64_t win=std::min<uint64_t>(c.window_blocks, total>guard+1?total-guard:total);
-    const uint64_t span=(win&&total>guard+win)?total-guard-win:1;
-    const uint64_t base=guard+(((uint64_t)point_idx*win)%span);
+    const uint64_t poff=std::min<uint64_t>(c.plane_offset_blocks, total>guard+1?total-guard-1:0);
+    const uint64_t span=(win&&total>guard+poff+win)?total-guard-poff-win:1;
+    const uint64_t base=guard+poff+(((uint64_t)point_idx*win)%span);
     const uint32_t s=c.seed+uint32_t(point_idx)*2654435761u;
     const uint64_t range=win*512;
     std::vector<uint8_t> buf(c.block);
@@ -174,6 +178,22 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
             cdb[0]=SCSI_OP_WRITE_10; Ini::cdb_lba(cdb,uint32_t((off+done)/512));
             cdb[7]=uint8_t(cnblk>>8); cdb[8]=uint8_t(cnblk);
             if(ini.scsi(cdb,buf.data(),chunk,r)!=SCSI_ST_GOOD) return -1;
+            if(c.write_verify){ // immediate readback of the chunk just written
+                std::memset(cdb,0,16);
+                cdb[0]=SCSI_OP_READ_10; Ini::cdb_lba(cdb,uint32_t((off+done)/512));
+                cdb[7]=uint8_t(cnblk>>8); cdb[8]=uint8_t(cnblk);
+                std::vector<uint8_t> part;
+                if(ini.scsi(cdb,nullptr,0,part)!=SCSI_ST_GOOD||part.size()!=chunk){ S.errors++; return -1; }
+                bool ok=std::equal(part.begin(),part.end(),buf.begin());
+                if(!ok&&S.wr_mismatches.fetch_add(1)<3){
+                    for(size_t i=0;i<part.size();i+=8){
+                        uint64_t g,w; std::memcpy(&g,part.data()+i,8); std::memcpy(&w,buf.data()+i,8);
+                        if(g!=w){ std::fprintf(stderr,"iscsi_load[%s]: WR-MISMATCH point=%ld off=%llu i=%zu got=%016llx want=%016llx\n",
+                                               c.tag.c_str(),point_idx,(unsigned long long)(off+done),i,
+                                               (unsigned long long)g,(unsigned long long)w); break; }
+                    }
+                }
+            }
         }
         S.bytes+=buf.size(); S.wr_bytes+=buf.size(); return 0;
     };
@@ -190,7 +210,19 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
             d.insert(d.end(),part.begin(),part.end());
         }
         S.bytes+=d.size(); S.rd_bytes+=d.size();
-        if(c.verify && !check_matrix(d,off,s)){ S.mismatches++; return -2; }
+        if(c.verify && !check_matrix(d,off,s)){
+            S.mismatches++;
+            if(S.mismatches<=3){
+                for(size_t i=0;i+8<=d.size();i+=8){
+                    uint64_t g,w; std::memcpy(&g,d.data()+i,8);
+                    w=((uint64_t(s)+((off+i)/65536)%32)<<40)^((((off+i)/512)+((off+i)/65536)%32)<<16)^((off+i)/8);
+                    if(g!=w){ std::fprintf(stderr,"iscsi_load[%s]: RD-MISMATCH point=%ld off=%llu i=%zu got=%016llx want=%016llx\n",
+                                           c.tag.c_str(),point_idx,(unsigned long long)off,i,
+                                           (unsigned long long)g,(unsigned long long)w); break; }
+                }
+            }
+            return -2;
+        }
         return 0;
     };
     auto sync=[&](){
@@ -200,25 +232,28 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
     };
 
     if(c.profile=="seq"||c.profile=="backup"){
+        const uint64_t ab=base*512; // absolute window base — seq/append/backup used relative
+                                    // offsets and stomped LBA [0,range) incl. SQUFS01 metadata
         for(uint64_t off=0; off+ c.block<=range+1 && off<range; off+=c.block){
-            if(wr(off)){ S.errors++; break; }
+            if(wr(ab+off)){ S.errors++; break; }
             S.ops++;
-            if(c.profile=="backup" && off>0 && ((off/c.block)&7)==0){
+            if(c.profile=="backup" && off>0 && ((off/c.block)&1)==0){ // every 2nd block: read 1:3 mix
                 uint64_t roff=((off/c.block)/2)*c.block;
-                if(rd(roff)==-1) S.errors++;
+                if(rd(ab+roff)==-1) S.errors++;
                 S.ops++;
             }
         }
         if(c.profile=="seq"){
             for(uint64_t off=0; off<range; off+=c.block){
-                if(rd(off)==-1) S.errors++;
+                if(rd(ab+off)==-1) S.errors++;
                 S.ops++;
             }
         }
         sync();
     } else if(c.profile=="append"){
+        const uint64_t ab=base*512;
         for(uint64_t off=0; off<range; off+=c.block){
-            if(wr(off)){ S.errors++; break; }
+            if(wr(ab+off)){ S.errors++; break; }
             S.ops++;
         }
         sync();
@@ -254,7 +289,9 @@ int main(int argc, char** argv){
         else if(k=="--window-blocks") c.window_blocks=uint32_t(std::strtoul(next().c_str(),nullptr,0));
         else if(k=="--block") c.block=uint32_t(std::strtoul(next().c_str(),nullptr,0));
         else if(k=="--seed") c.seed=uint32_t(std::strtoul(next().c_str(),nullptr,0));
+        else if(k=="--plane-offset-blocks") c.plane_offset_blocks=std::strtoull(next().c_str(),nullptr,0);
         else if(k=="--verify") c.verify=true;
+        else if(k=="--write-verify") c.write_verify=true;
         else if(k=="--tag") c.tag=next();
         else if(k=="--json") json_out=next();
         else { std::fprintf(stderr,"iscsi_load: unknown arg %s\n",k.c_str()); return 2; }
@@ -279,8 +316,9 @@ int main(int argc, char** argv){
         ",\"bytes\":"+std::to_string(S.bytes.load())+",\"rd_bytes\":"+std::to_string(S.rd_bytes.load())+
         ",\"wr_bytes\":"+std::to_string(S.wr_bytes.load())+",\"ops\":"+std::to_string(S.ops.load())+
         ",\"errors\":"+std::to_string(S.errors.load())+",\"mismatches\":"+std::to_string(S.mismatches.load())+
+        ",\"wr_mismatches\":"+std::to_string(S.wr_mismatches.load())+
         ",\"seconds\":"+std::to_string(dt)+",\"mbps\":"+std::to_string(mbps)+"}";
     std::fprintf(stdout,"%s\n",summary.c_str());
     if(!json_out.empty()){ FILE* f=fopen(json_out.c_str(),"w"); if(f){ fputs(summary.c_str(),f); fputc('\n',f); fclose(f);} }
-    return (S.errors.load()||S.mismatches.load())?1:0;
+    return (S.errors.load()||S.mismatches.load()||S.wr_mismatches.load())?1:0;
 }
