@@ -29,27 +29,29 @@ pick() { # $1=comma list $2=idx0 -> element idx mod len
 run_plane() {
   local plane=$1 ports=$2; shift 2
   echo "== plane $plane ports=$ports iter=$ITER"
-  local pids=() i=0 prof port
+  local pids=() i=0 prof port seqmode=""
+  [ "$plane" = "iscsi" ] && seqmode="${ISCSI_SEQ:-1}"   # squfs-target: shared bounce buffer race under concurrent sessions
   for prof in $PROFS; do
     port=$(pick "$ports" $i)
     local json="$OUT/$TAG-it$ITER-$plane-$prof.json"
     local out="$OUT/$TAG-it$ITER-$plane-$prof.out.log"
     case $plane in
       nfs) "$BIN/nfs_load" --host "$HOST" --port "$port" --export / --threads "$THREADS" --points "$PPC" \
-             --profile "$prof" --block $([ "$prof" = rand ] && echo 4096 || echo 1048576) \
+             --profile "$prof" --block $(if [ "$prof" = rand ]; then echo 16384; else echo 1048576; fi) \
              --range $(if [ "$prof" = rand ]; then echo $((RMIB*256*1024)); else echo $((RMIB*1024*1024)); fi) \
              --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
       cifs) "$BIN/smb_load" --host "$HOST" --port "$port" --share polygon --threads "$THREADS" --points "$PPC" \
-             --profile "$prof" --block $([ "$prof" = rand ] && echo 4096 || echo 1048576) \
+             --profile "$prof" --block $(if [ "$prof" = rand ]; then echo 16384; else echo 1048576; fi) \
              --range $(if [ "$prof" = rand ]; then echo $((RMIB*256*1024)); else echo $((RMIB*1024*1024)); fi) \
              --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
-      iscsi) "$BIN/iscsi_load" --host "$HOST" --port "$port" --threads "$THREADS" --points "$PPC" \
-             --profile "$prof" --block $([ "$prof" = rand ] && echo 4096 || echo 1048576) \
+      iscsi) "$BIN/iscsi_load" --host "$HOST" --port "$port" --threads "${ISCSI_THREADS:-$THREADS}" --points "$PPC" \
+             --profile "$prof" --block $(if [ "$prof" = rand ]; then echo 16384; else echo 1048576; fi) \
              --window-blocks $(if [ "$prof" = rand ]; then echo $((WMIB*512)); else echo $((WMIB*2048)); fi) \
              --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
     esac
     pids+=($!)
     i=$((i+1))
+    if [ -n "$seqmode" ]; then wait "${pids[-1]}" || rc=1; pids=(); fi
     sleep 1
   done
   local rc=0

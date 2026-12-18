@@ -264,15 +264,18 @@ static void run_point(const Ctx& c_, long point_idx, Stats& S){
             }
         } else if(c.profile=="rand"){
             uint64_t n=c.range/c.block;
+            std::vector<uint64_t> widx; // written block indices (rand reads only from written set)
             uint64_t x=0x9e3779b97f4a7c15ull ^ (uint64_t(s)<<32) ^ uint64_t(point_idx);
             for(uint64_t i=0;i<n;i++){
                 x^=x<<13; x^=x>>7; x^=x<<17;
                 uint64_t off=(x%n)*c.block;
-                if(((x>>32)&0xff)<178){ // ~70% write
+                if(((x>>32)&0xff)<178 || widx.empty()){ // ~70% write
                     fill_matrix(buf,off,s);
                     if(nfs_write_full(rpc,fhfile,off,buf,st)!=0){ S.errors++; continue; }
+                    widx.push_back((x%n));
                     S.bytes+=buf.size(); S.wr_bytes+=buf.size();
                 } else {
+                    off=widx[x % widx.size()]*c.block; // read only a written block
                     std::vector<uint8_t> rd;
                     if(nfs_read_full(rpc,fhfile,off,c.block,rd,st)!=0){ S.errors++; continue; }
                     S.bytes+=rd.size(); S.rd_bytes+=rd.size();

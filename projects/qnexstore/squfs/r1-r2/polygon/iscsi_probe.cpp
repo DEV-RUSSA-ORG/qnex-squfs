@@ -17,6 +17,7 @@
 #include <netinet/in.h>
 #include <string>
 #include <sys/socket.h>
+#include <signal.h>
 #include <unistd.h>
 #include <vector>
 
@@ -118,6 +119,7 @@ struct Ini {
 };
 
 int main(int argc, char** argv){
+    signal(SIGPIPE, SIG_IGN);
     std::string host="127.0.0.1"; uint16_t port=3260; int cycles=5; uint32_t lba_step=37; std::string json_out;
     for(int i=1;i<argc;i++){
         std::string k=argv[i];
@@ -155,7 +157,7 @@ int main(int argc, char** argv){
     auto t0=std::chrono::steady_clock::now();
     for(int it=0; it<cycles; ++it){
         const uint32_t nblk=8;
-        const uint64_t lba=((uint64_t)it*lba_step)%(total_blocks-64);
+        const uint64_t lba=1280+((uint64_t)it*lba_step)%((total_blocks>1344)?total_blocks-1344:1); // guard SQUFS01 metadata
         const uint64_t seed=it+1;
         std::vector<uint8_t> w(nblk*BLK), rd;
         fill_qtafs_pattern(w,lba,nblk,seed);
