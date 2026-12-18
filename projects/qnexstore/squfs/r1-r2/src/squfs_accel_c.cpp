@@ -84,10 +84,12 @@ void gf2_pair_c(const uint8_t h1[64], uint8_t twin[64], const uint16_t perm[512]
     }
 }
 
-void gf2_unpair_c(const uint8_t twin[64], uint8_t h1[64], const uint16_t inv_perm[512]) {
+void gf2_unpair_c(const uint8_t twin[64], uint8_t h1[64], const uint16_t perm[512]) {
+    // Same P as pair: pair wrote twin[perm[i]] = h1[i], reading those exact
+    // positions restores h1 (qtafs QubitBackend::unpair_gf2 semantics).
     std::memset(h1, 0, 64);
     for (int i = 0; i < 512; ++i) {
-        const uint8_t bit = (uint8_t)((twin[inv_perm[i] >> 3] >> (inv_perm[i] & 7)) & 1);
+        const uint8_t bit = (uint8_t)((twin[perm[i] >> 3] >> (perm[i] & 7)) & 1);
         if (bit) h1[i >> 3] |= (uint8_t)(1u << (i & 7));
     }
 }

@@ -32,10 +32,12 @@ struct IAccel {
     void (*xor_blocks)(uint8_t* dst, const uint8_t* a, const uint8_t* b, size_t len);
     // Carry-less product a(x)*b(x) as 128 bits, low half first.
     void (*gf2_mul64)(uint64_t a, uint64_t b, uint64_t out[2]);
-    // qmem duplet permutation over GF(2): twin = P*h1, h1 = P^-1*twin.
-    // Both zero their output buffer before accumulation.
+    // qmem duplet pairing over GF(2) in the qtafs QubitBackend sense:
+    // pair writes twin[perm[i]] from h1[i] (twin = P*h1); unpair reads the
+    // same positions back, h1[i] = twin[perm[i]] — the SAME P table, not
+    // its inverse. Both zero their output buffer before accumulation.
     void (*pair)(const uint8_t h1[64], uint8_t twin[64], const uint16_t perm[512]);
-    void (*unpair)(const uint8_t twin[64], uint8_t h1[64], const uint16_t inv_perm[512]);
+    void (*unpair)(const uint8_t twin[64], uint8_t h1[64], const uint16_t perm[512]);
 };
 
 // Registry + selection. accel_init() is idempotent and thread-safe; plugins
@@ -51,7 +53,7 @@ void accel_copy(void* dst, const void* src, size_t len);
 void accel_xor_blocks(uint8_t* dst, const uint8_t* a, const uint8_t* b, size_t len);
 void accel_gf2_mul64(uint64_t a, uint64_t b, uint64_t out[2]);
 void accel_pair(const uint8_t h1[64], uint8_t twin[64], const uint16_t perm[512]);
-void accel_unpair(const uint8_t twin[64], uint8_t h1[64], const uint16_t inv_perm[512]);
+void accel_unpair(const uint8_t twin[64], uint8_t h1[64], const uint16_t perm[512]);
 
 // Portable reference primitives (the "c" plugin and the differential tests'
 // expected side).
@@ -60,6 +62,6 @@ void copy_c(void* dst, const void* src, size_t len);
 void xor_blocks_c(uint8_t* dst, const uint8_t* a, const uint8_t* b, size_t len);
 void gf2_mul64_c(uint64_t a, uint64_t b, uint64_t out[2]);
 void gf2_pair_c(const uint8_t h1[64], uint8_t twin[64], const uint16_t perm[512]);
-void gf2_unpair_c(const uint8_t twin[64], uint8_t h1[64], const uint16_t inv_perm[512]);
+void gf2_unpair_c(const uint8_t twin[64], uint8_t h1[64], const uint16_t perm[512]);
 
 } // namespace squfs

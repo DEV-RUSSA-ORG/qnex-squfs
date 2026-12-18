@@ -161,14 +161,14 @@ void diff_pair(const IAccel* nasm) {
         nasm->pair(h1, t1, perm);
         gf2_pair_c(h1, t2, perm);
         CHECK(std::memcmp(t1, t2, 64) == 0);
-        nasm->unpair(t1, r1, inv);
-        gf2_unpair_c(t1, r2, inv);
+        nasm->unpair(t1, r1, perm);
+        gf2_unpair_c(t1, r2, perm);
         CHECK(std::memcmp(r1, r2, 64) == 0);
         CHECK(std::memcmp(r1, h1, 64) == 0);
         // and the reverse construction: unpair first, then pair back
         for (int i = 0; i < 64; ++i) t2[i] = (uint8_t)rnd64();
-        nasm->unpair(t2, r2, inv);
-        nasm->pair(r2, r1, perm);
+        nasm->unpair(t2, r2, perm);
+        nasm->pair(r2, r1, perm);   // pair(unpair(t)) == t by construction
         CHECK(std::memcmp(r1, t2, 64) == 0);
         count_vec();
     }

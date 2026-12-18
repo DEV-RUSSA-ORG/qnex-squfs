@@ -82,7 +82,8 @@ void Qmem::pair(const uint8_t h1[DUPLET_BYTES], uint8_t twin[DUPLET_BYTES]) cons
 }
 
 void Qmem::unpair(const uint8_t twin[DUPLET_BYTES], uint8_t h1[DUPLET_BYTES]) const {
-    accel_unpair(twin, h1, inv_);
+    // Same table as pair (qtafs unpair_gf2 semantics): h1[i] = twin[perm_[i]].
+    accel_unpair(twin, h1, perm_);
 }
 
 bool Qmem::h1_ok(const Duplet& d) const {

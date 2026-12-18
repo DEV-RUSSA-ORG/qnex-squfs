@@ -105,8 +105,8 @@ void accel_pair(const uint8_t h1[64], uint8_t twin[64], const uint16_t perm[512]
     accel_current()->pair(h1, twin, perm);
 }
 
-void accel_unpair(const uint8_t twin[64], uint8_t h1[64], const uint16_t inv_perm[512]) {
-    accel_current()->unpair(twin, h1, inv_perm);
+void accel_unpair(const uint8_t twin[64], uint8_t h1[64], const uint16_t perm[512]) {
+    accel_current()->unpair(twin, h1, perm);
 }
 
 } // namespace squfs

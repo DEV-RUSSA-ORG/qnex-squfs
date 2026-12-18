@@ -92,9 +92,9 @@ void nasm_pair(const uint8_t h1[64], uint8_t twin[64], const uint16_t perm[512])
     squfs_gf2_pair(h1, twin, perm);
 }
 
-void nasm_unpair(const uint8_t twin[64], uint8_t h1[64], const uint16_t inv_perm[512]) {
+void nasm_unpair(const uint8_t twin[64], uint8_t h1[64], const uint16_t perm[512]) {
     std::memset(h1, 0, 64);
-    squfs_gf2_unpair(twin, h1, inv_perm);
+    squfs_gf2_unpair(twin, h1, perm);
 }
 
 uint32_t crc32c_nasm(const void* data, size_t len) {

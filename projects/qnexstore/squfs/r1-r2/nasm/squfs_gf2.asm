@@ -129,7 +129,7 @@ squfs_gf2_pair:
     mov     r10d, eax
     shr     r10d, 3               ; target byte
     and     eax, 7                ; target bit
-    mov     r11d, 0xff
+    mov     r11d, 1
     xchg    eax, ecx              ; cl = target bit; eax = i
     shl     r11d, cl
     mov     ecx, eax              ; restore i
@@ -142,8 +142,8 @@ squfs_gf2_pair:
     ret
 
 ; void squfs_gf2_unpair(const uint8_t* rdi twin, uint8_t* rsi h1,
-;                       const uint16_t* rdx inv_perm)
-; h1[i>>3] |= ((twin[inv[i]>>3] >> (inv[i]&7)) & 1) << (i&7), i = 0..511
+;                       const uint16_t* rdx perm)   ; SAME table as pair
+; h1[i>>3] |= ((twin[perm[i]>>3] >> (perm[i]&7)) & 1) << (i&7), i = 0..511
 squfs_gf2_unpair:
     push    rbx
     xor     ecx, ecx              ; i
@@ -159,7 +159,7 @@ squfs_gf2_unpair:
     sbb     r8d, r8d
     mov     eax, ecx
     and     eax, 7                ; target bit = i&7
-    mov     r11d, 0xff
+    mov     r11d, 1
     xchg    eax, ecx
     shl     r11d, cl
     mov     ecx, eax
