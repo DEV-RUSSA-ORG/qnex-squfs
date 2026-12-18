@@ -33,11 +33,12 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
 # protobuf toolchain in the container; ADR-121 sec. gRPC).
 # task d: Prometheus metrics registry + /metrics on the REST gateway.
 # task e: CSI adapter contract over squfs images as file targets.
+# task f: LLM policy hooks + fail-open recovery (emergency mode).
 STAGE5_OBJS  := $(BUILD)/squfs_domains.o $(BUILD)/squfs_rest.o $(BUILD)/squfs_grpc_stub.o \
-                $(BUILD)/squfs_metrics.o $(BUILD)/squfs_csi.o
+                $(BUILD)/squfs_metrics.o $(BUILD)/squfs_csi.o $(BUILD)/squfs_llm.o
 LIB_OBJS     += $(STAGE5_OBJS)
 STAGE5_TESTS := $(BUILD)/test_domains $(BUILD)/test_rest $(BUILD)/test_grpc_stub \
-                $(BUILD)/test_metrics $(BUILD)/test_csi
+                $(BUILD)/test_metrics $(BUILD)/test_csi $(BUILD)/test_llm
 TESTS        += $(STAGE5_TESTS)
 all: $(STAGE5_TESTS) $(BUILD)/squfs-rest
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)

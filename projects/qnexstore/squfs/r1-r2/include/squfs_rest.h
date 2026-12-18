@@ -38,6 +38,8 @@
 
 namespace squfs {
 
+class EmergencyMode; // squfs_llm.h
+
 struct RestRequest {
     std::string method;               // GET | POST | PUT | DELETE
     std::string path;                 // percent-decoded, e.g. /v1/volumes
@@ -72,6 +74,10 @@ public:
     // and every request records op counters + a latency histogram (task d).
     void attach_metrics(MetricsRegistry* reg) { metrics_ = reg; }
 
+    // Attach the fail-open board: /v1/probe composes the explicit degraded
+    // markers (squfs-failopen/1 fragment) into its response (task f).
+    void attach_failopen(EmergencyMode* em) { failopen_ = em; }
+
     // In-process dispatch; also the single entry point of the socket server.
     RestResponse handle(const RestRequest& req);
 
@@ -95,6 +101,7 @@ private:
     std::map<std::string, std::shared_ptr<std::mutex>> vol_mus_;
     std::mutex vol_mus_mu_;
     MetricsRegistry* metrics_ = nullptr;
+    EmergencyMode* failopen_ = nullptr;
 };
 
 } // namespace squfs

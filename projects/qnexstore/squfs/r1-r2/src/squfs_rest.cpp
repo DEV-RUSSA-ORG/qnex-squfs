@@ -6,6 +6,7 @@
 #include "squfs_cas.h"
 #include "squfs_fs.h"
 #include "squfs_image.h"
+#include "squfs_llm.h"
 #include "squfs_mtele.h"
 #include "squfs_probe.h"
 #include "squfs_rep.h"
@@ -978,7 +979,22 @@ RestResponse RestServer::route(const RestRequest& req) {
             return err_json(400, "volume or system=1 required");
         }
         opt.scan_system = system;
-        return json_resp(probe_json(opt));
+        std::string body = probe_json(opt);
+        if (failopen_ != nullptr) {
+            // explicit degraded markers (squfs-failopen/1) composed into the
+            // probe document, ahead of the final closing brace.
+            const std::string frag = failopen_->probe_json();
+            const size_t close = body.find_last_of('}');
+            if (close != std::string::npos) {
+                std::string merged = body.substr(0, close);
+                merged += ",\n  \"failopen\": ";
+                merged += frag;
+                merged += "\n";
+                merged += body.substr(close);
+                body = std::move(merged);
+            }
+        }
+        return json_resp(body);
     }
     // --------------------------------------------------- /v1/teleport ----
     if (segs.size() == 2 && segs[1] == "teleport") {
