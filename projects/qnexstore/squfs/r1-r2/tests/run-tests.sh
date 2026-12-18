@@ -21,7 +21,7 @@ for t in test_streebog test_secded test_geometry test_superblock test_wal_crash 
          test_bitmap test_inode test_dir test_namespace test_wal_ns_crash test_qmem_gf2 \
          test_scsi_engine test_iscsi_target test_nfsd test_torus_tele \
          test_cas test_cas_hardening test_snap test_snap_crash test_snap_gc test_meta_fuzz \
-         test_rep_fencing; do
+         test_rep_fencing test_failmodel; do
     run_one "$t" "./build/$t"
 done
 
