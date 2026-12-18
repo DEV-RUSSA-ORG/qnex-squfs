@@ -198,6 +198,10 @@ struct Ctx {
 struct Stats {
     std::atomic<uint64_t> bytes{0}, ops{0}, errors{0}, mismatches{0}, rd_bytes{0}, wr_bytes{0};
 };
+static uint64_t now_us(){
+    using namespace std::chrono;
+    return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+}
 static uint64_t now_s(){
     using namespace std::chrono;
     return duration_cast<seconds>(steady_clock::now().time_since_epoch()).count();
@@ -215,7 +219,15 @@ static void run_point(const Ctx& c, long point_idx, Stats& S){
     std::string name="sess-"+c.tag+"-"+std::to_string(point_idx)+".dat";
     Smb2Client::CreateRes cr{};
     constexpr uint32_t GENERIC_ALL_=0x10000000u;
-    if(cl.create(name,GENERIC_ALL_,0x00000002/*CREATE*/,0x00000040/*NON_DIR*/,&cr)!=ST_SUCCESS) die("create");
+    uint32_t cst=cl.create(name,GENERIC_ALL_,0x00000002/*FILE_CREATE*/,0x00000040/*NON_DIR*/,&cr);
+    if(cst==0xC0000035u){ // NAME_COLLISION: server-side OPEN_IF/OPEN of existing returns NOT_FOUND
+        cst=cl.create(name,GENERIC_ALL_,0x00000000/*FILE_OPEN*/,0x00000040,&cr); // verify open works at all
+        if(cst==0xC0000034u){ // existing file not openable by this server: unique name per run
+            name+="."+std::to_string(uint64_t(getpid())*1000000ull+uint64_t(now_us()%1000000));
+            cst=cl.create(name,GENERIC_ALL_,0x00000002,0x00000040,&cr);
+        }
+    }
+    if(cst!=ST_SUCCESS){ std::fprintf(stderr,"smb_load: create st=0x%08x name=%s\n",cst,name.c_str()); std::exit(2); }
     uint32_t s=c.seed+uint32_t(point_idx)*2654435761u;
     std::vector<uint8_t> buf(c.block);
     uint64_t done=0;

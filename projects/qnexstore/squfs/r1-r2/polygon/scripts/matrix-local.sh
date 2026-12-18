@@ -37,13 +37,16 @@ run_plane() {
     case $plane in
       nfs) "$BIN/nfs_load" --host "$HOST" --port "$port" --export / --threads "$THREADS" --points "$PPC" \
              --profile "$prof" --block $([ "$prof" = rand ] && echo 4096 || echo 1048576) \
-             --range $((RMIB*1024*1024)) --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
+             --range $(if [ "$prof" = rand ]; then echo $((RMIB*256*1024)); else echo $((RMIB*1024*1024)); fi) \
+             --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
       cifs) "$BIN/smb_load" --host "$HOST" --port "$port" --share polygon --threads "$THREADS" --points "$PPC" \
              --profile "$prof" --block $([ "$prof" = rand ] && echo 4096 || echo 1048576) \
-             --range $((RMIB*1024*1024)) --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
+             --range $(if [ "$prof" = rand ]; then echo $((RMIB*256*1024)); else echo $((RMIB*1024*1024)); fi) \
+             --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
       iscsi) "$BIN/iscsi_load" --host "$HOST" --port "$port" --threads "$THREADS" --points "$PPC" \
              --profile "$prof" --block $([ "$prof" = rand ] && echo 4096 || echo 1048576) \
-             --window-blocks $((WMIB*2048)) --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
+             --window-blocks $(if [ "$prof" = rand ]; then echo $((WMIB*512)); else echo $((WMIB*2048)); fi) \
+             --tag "$TAG-it$ITER-$plane-$prof" --json "$json" $VERIFY >"$out" 2>&1 & ;;
     esac
     pids+=($!)
     i=$((i+1))
@@ -56,6 +59,7 @@ run_plane() {
   done
   return $rc
 }
+TAG="$TAG-r$(date +%H%M%S)"
 T0=$(date +%s)
 for plane in nfs cifs iscsi; do
   [ -n "$ONLY" ] && [ "$ONLY" != "$plane" ] && continue
