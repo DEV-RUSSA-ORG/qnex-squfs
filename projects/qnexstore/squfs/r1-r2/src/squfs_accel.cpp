@@ -13,6 +13,9 @@
 #include <mutex>
 namespace squfs {
 
+// Implemented by the plugin TUs (squfs_accel_c.cpp + squfs_accel_nasm.cpp).
+void accel_register_builtin_plugins();
+
 namespace {
 
 constexpr size_t kMaxPlugins = 8;
@@ -20,9 +23,6 @@ const IAccel* g_plugins[kMaxPlugins];
 size_t g_plugin_count = 0;
 std::mutex g_registry_mu;
 std::atomic<const IAccel*> g_current{nullptr};
-
-// Implemented by the plugin TUs (squfs_accel_c.cpp + squfs_accel_nasm.cpp).
-void accel_register_builtin_plugins();
 
 const IAccel* select_locked() {
     const char* env = std::getenv("SQUFS_ACCEL");
