@@ -125,6 +125,10 @@ $(TSAN_BUILD)/nasm/%.o: nasm/%.asm | $(TSAN_BUILD)
 	mkdir -p $(TSAN_BUILD)/nasm
 	nasm -f elf64 $< -o $@
 
+# Pattern-rule products not mentioned textually are deleted as intermediates
+# (same reason as the .SECONDARY line for the TSAN tree above).
+.SECONDARY: $(NASM_OBJS) $(TSAN_NASM_OBJS)
+
 all: $(BUILD)/squfs-bench
 
 $(BUILD)/squfs-bench: src/squfs_bench_main.cpp $(LIB_OBJS) | $(BUILD)

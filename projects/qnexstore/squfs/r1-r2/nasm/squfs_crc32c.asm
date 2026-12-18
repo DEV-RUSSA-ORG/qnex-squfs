@@ -41,7 +41,7 @@ squfs_crc32c_1way:
     sub     rsi, 1
     jmp     .tail1
 .done:
-    xor     rax, 0xffffffff
+    xor     eax, 0xffffffff
     ret
 
 ; void squfs_crc32c_seg4_raw(const uint8_t* rdi, size_t rsi,
