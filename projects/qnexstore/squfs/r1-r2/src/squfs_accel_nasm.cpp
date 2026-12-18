@@ -176,8 +176,8 @@ bool self_check() {
     gf2_pair_c(h1, t1, perm);
     nasm_pair(h1, t2, perm);
     if (std::memcmp(t1, t2, 64) != 0) { std::fprintf(stderr, "squfs-accel: pair self-check failed\n"); return false; }
-    gf2_unpair_c(t1, r1, inv);
-    nasm_unpair(t1, r2, inv);
+    gf2_unpair_c(t1, r1, perm);
+    nasm_unpair(t1, r2, perm);
     if (std::memcmp(r1, r2, 64) != 0 || std::memcmp(r1, h1, 64) != 0) {
         std::fprintf(stderr, "squfs-accel: unpair self-check failed\n");
         return false;
