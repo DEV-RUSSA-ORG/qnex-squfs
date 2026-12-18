@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0
 #include "squfs_backend.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <mutex>
@@ -23,6 +25,94 @@ namespace squfs {
 
 namespace {
 
+// ---- O_DIRECT alignment handling -------------------------------------------
+// Direct I/O requires offset/length/buffer aligned to the device logical block
+// size. Callers of IBackend must not care: when a transfer is misaligned it is
+// bounced through an aligned buffer one block at a time (read-modify-write at
+// the edges). `align` is discovered at open (512..4096).
+size_t clamp_align(unsigned blksize) {
+    if (blksize < 512) return 512;
+    if (blksize > 4096) return 4096;
+    return blksize;
+}
+
+int aligned_pwrite(int fd, uint64_t off, const void* buf, size_t len, size_t align) {
+    const uint8_t* user = static_cast<const uint8_t*>(buf);
+    if (len == 0) return 0;
+    if ((off % align) == 0 && (len % align) == 0 && (reinterpret_cast<uintptr_t>(buf) % align) == 0) {
+        size_t done = 0;
+        while (done < len) {
+            ssize_t w = ::pwrite(fd, user + done, len - done, static_cast<off_t>(off + done));
+            if (w < 0) return -errno;
+            done += size_t(w);
+        }
+        return 0;
+    }
+    void* bounce_raw = nullptr;
+    if (::posix_memalign(&bounce_raw, align, align) != 0) return -ENOMEM;
+    uint8_t* bounce = static_cast<uint8_t*>(bounce_raw);
+    size_t pos = 0;
+    int rc = 0;
+    while (pos < len) {
+        const uint64_t cur = off + pos;
+        const uint64_t block_off = cur & ~(uint64_t(align) - 1);
+        const size_t head = size_t(cur - block_off);
+        const size_t take = std::min(len - pos, align - head);
+        if (head == 0 && take == align) {
+            std::memcpy(bounce, user + pos, align);
+        } else {
+            ssize_t r = ::pread(fd, bounce, align, static_cast<off_t>(block_off));
+            if (r < 0) { rc = -errno; break; }
+            for (ssize_t i = r; i < (ssize_t)align; ++i) bounce[i] = 0;   // EOF tail
+            std::memcpy(bounce + head, user + pos, take);
+        }
+        size_t wr = 0;
+        while (wr < align) {
+            ssize_t w = ::pwrite(fd, bounce + wr, align - wr, static_cast<off_t>(block_off + wr));
+            if (w < 0) { rc = -errno; break; }
+            wr += size_t(w);
+        }
+        if (rc != 0) break;
+        pos += take;
+    }
+    std::free(bounce_raw);
+    return rc;
+}
+
+ssize_t aligned_pread(int fd, uint64_t off, void* buf, size_t len, size_t align) {
+    uint8_t* user = static_cast<uint8_t*>(buf);
+    if (len == 0) return 0;
+    if ((off % align) == 0 && (len % align) == 0 && (reinterpret_cast<uintptr_t>(buf) % align) == 0) {
+        size_t done = 0;
+        while (done < len) {
+            ssize_t r = ::pread(fd, user + done, len - done, static_cast<off_t>(off + done));
+            if (r < 0) return -errno;
+            if (r == 0) break;
+            done += size_t(r);
+        }
+        return (ssize_t)done;
+    }
+    void* bounce_raw = nullptr;
+    if (::posix_memalign(&bounce_raw, align, align) != 0) return -ENOMEM;
+    uint8_t* bounce = static_cast<uint8_t*>(bounce_raw);
+    size_t pos = 0;
+    while (pos < len) {
+        const uint64_t cur = off + pos;
+        const uint64_t block_off = cur & ~(uint64_t(align) - 1);
+        const size_t head = size_t(cur - block_off);
+        const size_t take = std::min(len - pos, align - head);
+        ssize_t r = ::pread(fd, bounce, align, static_cast<off_t>(block_off));
+        if (r < 0) { std::free(bounce_raw); return -errno; }
+        if (r <= (ssize_t)head) break;                 // EOF reached
+        const size_t avail = std::min(take, size_t(r) - head);
+        std::memcpy(user + pos, bounce + head, avail);
+        pos += avail;
+        if (avail < take) break;                       // short read at EOF
+    }
+    std::free(bounce_raw);
+    return (ssize_t)pos;
+}
+
 // ---- posix file backend ----
 class FileBackend : public IBackend {
 public:
@@ -30,10 +120,13 @@ public:
         const int flags = O_RDWR | O_CREAT | O_CLOEXEC;
         if (want_direct) {
             fd_ = ::open(path_.c_str(), flags | O_DIRECT, 0600);
-            if (fd_ >= 0) { direct_ = true; return; }
-            if (errno != EINVAL && errno != EOPNOTSUPP && errno != ENOTSUP) return;  // real error
+            if (fd_ >= 0) { direct_ = true; }
+            else if (errno != EINVAL && errno != EOPNOTSUPP && errno != ENOTSUP) return;
         }
-        fd_ = ::open(path_.c_str(), flags, 0600);
+        if (fd_ < 0) fd_ = ::open(path_.c_str(), flags, 0600);
+        if (fd_ < 0) return;
+        struct stat st {};
+        if (::fstat(fd_, &st) == 0) align_ = clamp_align(unsigned(st.st_blksize));
     }
     ~FileBackend() override { if (fd_ >= 0) ::close(fd_); }
     bool ok() const { return fd_ >= 0; }
@@ -41,10 +134,15 @@ public:
     bool direct() const override { return direct_; }
 
     ssize_t pread(uint64_t off, void* buf, size_t len) override {
+        if (direct_) return aligned_pread(fd_, off, buf, len, align_);
         ssize_t r = ::pread(fd_, buf, len, static_cast<off_t>(off));
         return r < 0 ? -errno : r;
     }
     ssize_t pwrite(uint64_t off, const void* buf, size_t len) override {
+        if (direct_) {
+            int rc = aligned_pwrite(fd_, off, buf, len, align_);
+            return rc == 0 ? (ssize_t)len : rc;
+        }
         ssize_t w = ::pwrite(fd_, buf, len, static_cast<off_t>(off));
         return w < 0 ? -errno : w;
     }
@@ -69,6 +167,7 @@ private:
     std::string path_;
     int fd_ = -1;
     bool direct_ = false;
+    size_t align_ = 512;
 };
 
 // ---- block backend (blkdev or regular-file loop emulation) ----
@@ -87,6 +186,7 @@ public:
         int lb = 0;
         if (::ioctl(fd_, BLKSSZGET, &lb) == 0 && lb > 0) lb_ = unsigned(lb);
 #endif
+        align_ = clamp_align(lb_);
     }
     ~BlockBackend() override { if (fd_ >= 0) ::close(fd_); }
     bool ok() const { return fd_ >= 0; }
@@ -94,10 +194,15 @@ public:
     bool direct() const override { return direct_; }
 
     ssize_t pread(uint64_t off, void* buf, size_t len) override {
+        if (direct_) return aligned_pread(fd_, off, buf, len, align_);
         ssize_t r = ::pread(fd_, buf, len, static_cast<off_t>(off));
         return r < 0 ? -errno : r;
     }
     ssize_t pwrite(uint64_t off, const void* buf, size_t len) override {
+        if (direct_) {
+            int rc = aligned_pwrite(fd_, off, buf, len, align_);
+            return rc == 0 ? (ssize_t)len : rc;
+        }
         ssize_t w = ::pwrite(fd_, buf, len, static_cast<off_t>(off));
         return w < 0 ? -errno : w;
     }
@@ -128,6 +233,7 @@ private:
     int fd_ = -1;
     bool direct_ = false;
     unsigned lb_ = 512;
+    size_t align_ = 512;
 };
 
 // ---- tape-stub backend: sequential medium with index positioning ----
@@ -148,13 +254,20 @@ public:
         while (pos + 13 <= end) {
             uint8_t hdr[13];
             if (::pread(fd_, hdr, sizeof(hdr), static_cast<off_t>(pos)) != (ssize_t)sizeof(hdr)) break;
-            if (std::memcmp(hdr, "QTAP1", 5) != 0) break;      // garbage/EOF: stop scan
+            const bool is_rec = std::memcmp(hdr, "QTAP1", 5) == 0;
+            const bool is_dead = std::memcmp(hdr, "QTAPX", 5) == 0;
+            if (!is_rec && !is_dead) break;                    // garbage/EOF: stop scan
             uint32_t idx = uint32_t(hdr[5]) | (uint32_t(hdr[6]) << 8) |
                            (uint32_t(hdr[7]) << 16) | (uint32_t(hdr[8]) << 24);
             uint32_t len = uint32_t(hdr[9]) | (uint32_t(hdr[10]) << 8) |
                            (uint32_t(hdr[11]) << 16) | (uint32_t(hdr[12]) << 24);
-            idx_pos_[idx] = pos;
-            idx_len_[idx] = len;
+            if (is_dead) {
+                dead_.insert(idx);                             // erase marker wins
+            } else {
+                idx_pos_[idx] = pos;
+                idx_len_[idx] = len;
+                dead_.erase(idx);                              // newer version resurrected
+            }
             pos += 13 + len;
         }
     }
@@ -194,9 +307,19 @@ public:
     }
     int flush() override { return ::fdatasync(fd_) == 0 ? 0 : -errno; }
     int trim(uint64_t offset, size_t len) override {
-        (void)len;   // erase-invalidate: the medium is not rewound
+        (void)len;   // erase-invalidate marker appended at the current position
         std::lock_guard<std::mutex> lk(mu_);
-        dead_.insert(uint32_t(offset));
+        uint8_t hdr[13];
+        std::memcpy(hdr, "QTAPX", 5);
+        uint32_t idx = uint32_t(offset);
+        hdr[5] = uint8_t(idx); hdr[6] = uint8_t(idx >> 8);
+        hdr[7] = uint8_t(idx >> 16); hdr[8] = uint8_t(idx >> 24);
+        hdr[9] = 0; hdr[10] = 0; hdr[11] = 0; hdr[12] = 0;     // len 0
+        struct stat st {};
+        uint64_t pos = (::fstat(fd_, &st) == 0) ? uint64_t(st.st_size) : 0;
+        if (::pwrite(fd_, hdr, sizeof(hdr), static_cast<off_t>(pos)) != (ssize_t)sizeof(hdr))
+            return -EIO;
+        dead_.insert(idx);
         return 0;
     }
     uint64_t size() const override {
@@ -226,8 +349,22 @@ std::unique_ptr<IBackend> make_file_backend(const std::string& path, bool direct
 std::unique_ptr<IBackend> make_block_backend(const std::string& dev, bool direct, std::string* err) {
     struct stat st {};
     if (::stat(dev.c_str(), &st) != 0) {
-        if (err) *err = "block backend '" + dev + "': " + std::strerror(errno);
-        return nullptr;
+        if (errno == ENOENT) {
+            // regular-file loop emulation: create the image on first use
+            int cfd = ::open(dev.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+            if (cfd < 0) {
+                if (err) *err = "block backend '" + dev + "': " + std::strerror(errno);
+                return nullptr;
+            }
+            ::close(cfd);
+            if (::stat(dev.c_str(), &st) != 0) {
+                if (err) *err = "block backend '" + dev + "': " + std::strerror(errno);
+                return nullptr;
+            }
+        } else {
+            if (err) *err = "block backend '" + dev + "': " + std::strerror(errno);
+            return nullptr;
+        }
     }
     if (!S_ISBLK(st.st_mode) && !S_ISREG(st.st_mode)) {
         if (err) *err = "block backend '" + dev + "': not a block device or regular file";
