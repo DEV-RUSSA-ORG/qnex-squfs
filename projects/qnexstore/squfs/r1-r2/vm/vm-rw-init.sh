@@ -152,7 +152,8 @@ if [ "$(head -c 13 /tmp/marker.bin)" = "$MARKER" ]; then
         while [ "$i" -lt 20 ]; do
             off=$(( i * 256 ))
             printf "slot %d: " "$i"
-            od -An -tu4 -j$off -N64 /tmp/itab0.bin | tr -s " " | head -1
+            od -An -tu4 -j$off -N64 /tmp/itab0.bin | tr "\n" " "
+            echo
             i=$(( i + 1 ))
         done
         /squfs read /tmp/post.img --offset $(( DOFF + 0 * 65536 )) --len 8192 --out /tmp/rootq.bin 2>/dev/null
