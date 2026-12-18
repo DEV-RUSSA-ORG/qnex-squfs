@@ -35,7 +35,6 @@ TSAN_BUILD    := $(BUILD)/tsan
 TSAN_CXXFLAGS := -fsanitize=thread -g -O1 -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -pthread
 TSAN_LIB_OBJS := $(LIB_OBJS:$(BUILD)/%=$(TSAN_BUILD)/%)
 TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target $(TSAN_BUILD)/test_snap_gc \
-TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_target $(TSAN_BUILD)/test_snap_gc \
                  $(TSAN_BUILD)/test_smbd \
                  $(TSAN_BUILD)/test_rep_fencing $(TSAN_BUILD)/test_pqc $(TSAN_BUILD)/test_split_brain
 DEPS         += $(TSAN_LIB_OBJS:.o=.d)
