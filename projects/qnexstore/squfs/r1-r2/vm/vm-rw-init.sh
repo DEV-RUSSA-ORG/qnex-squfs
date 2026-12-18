@@ -19,6 +19,9 @@ mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
 mount -t tmpfs -o size=256m tmpfs /tmp
+# deterministic fsync matrix: no background writeback before the SysRq reset
+echo 9999999 > /proc/sys/vm/dirty_writeback_centisecs
+echo 9999999 > /proc/sys/vm/dirty_expire_centisecs
 
 MNT=/mnt
 IMG_OFF=8388608
@@ -211,12 +214,6 @@ grep -q " $MNT squfs_rw rw" /proc/mounts || fail "mount is not read-write"
 mkdir "$MNT/alpha" "$MNT/beta" || fail "mkdir alpha/beta"
 # durable content first: one sync flushes exactly this set through the WAL
 dd if=/tmp/src/alpha/file_a1 of="$MNT/alpha/file_a1" || fail "write file_a1"
-echo "DBG readback:"; od -An -tx1 -N16 "$MNT/alpha/file_a1"
-printf 'HELLOSQUFS' > "$MNT/alpha/probe" || fail "probe write"
-echo "DBG probe:"; od -An -tx1 -N10 "$MNT/alpha/probe"
-sh -c 'od -An -tx1 -N16 "$1"' _ "$MNT/alpha/file_a1"
-rm "$MNT/alpha/probe"
-cmp "$MNT/alpha/file_a1" /tmp/src/alpha/file_a1 && echo "DBG pre-sync file_a1 MATCH" || echo "DBG pre-sync file_a1 DIFFER"
 dd if=/tmp/src/alpha/file_a2 of="$MNT/alpha/file_a2" || fail "write file_a2"
 dd if=/tmp/src/beta/file_a3  of="$MNT/beta/file_a3"  || fail "write file_a3"
 dd if=/tmp/src/big.bin       of="$MNT/big.bin"       || fail "write big.bin"
@@ -226,10 +223,6 @@ dd if=/tmp/src/file_b1       of="$MNT/rwtest_b" || fail "write rwtest_b"
 dd if=/tmp/src/file_c1 of="$MNT/file_c" bs=1000 || fail "write file_c head"
 printf '%s' "$MARKER" | dd of=/dev/vda bs=1 count=13 conv=notrunc 2>/dev/null || fail "write marker"
 sync
-# NOT durable: everything below stays dirty in the page cache until the reset
-cp /tmp/src/file_b1 "$MNT/beta/file_b1" || fail "cp file_b1"
-dd if=/tmp/src/file_c2 of="$MNT/file_c" bs=1000 seek=50 conv=notrunc || fail "write file_c tail"
-
 # rename over an existing file (dropped inode's extents return to the bitmap)
 mv "$MNT/rwtest_a" "$MNT/rwtest_b" || fail "rename over existing file"
 
@@ -253,12 +246,7 @@ if rmdir "$MNT/alpha" 2>/dev/null; then fail "rmdir of a non-empty directory acc
 if rmdir "$MNT/beta/hard_a1" 2>/dev/null; then fail "rmdir of a regular file accepted"; fi
 echo "ok: PHASE1 write path (create/mkdir/cp/fsync/rename/rmdir/hardlink) + canonical refusals"
 
-check_tree "PHASE1"
-check_durable_bytes "PHASE1"
-check_manifest "PHASE1"
-check_nlink "PHASE1"
 if [ -e "$MNT/no-such-name" ]; then fail "ENOENT name exists"; fi
-echo "ok: PHASE1 in-live verification"
 
 # NOTE: no umount, no sync — the SysRq reset must drop exactly the pages the
 # kernel never wrote back; that is the crash matrix.
@@ -312,6 +300,17 @@ cmp /mnt2/alpha/file_a1 /tmp/src/alpha/file_a1 || fail "degraded read mismatch"
 umount /mnt2 || fail "umount degraded"
 losetup -d /dev/loop4
 echo "ok: degraded mount (backup superblock) - read-only, EROFS, reads intact"
+
+# crash matrix: NOT durable - written into the page cache with background
+# writeback disabled, seconds before the reset; must be lost.
+cp /tmp/src/file_b1 "$MNT/beta/file_b1" || fail "cp file_b1"
+dd if=/tmp/src/file_c2 of="$MNT/file_c" bs=1000 seek=50 conv=notrunc || fail "write file_c tail"
+
+check_tree "PHASE1"
+check_durable_bytes "PHASE1"
+check_manifest "PHASE1"
+check_nlink "PHASE1"
+echo "ok: PHASE1 in-live verification"
 
 echo "ok: marker written and flushed by the durable sync; loop dirty pages must die"
 echo b > /proc/sysrq-trigger
