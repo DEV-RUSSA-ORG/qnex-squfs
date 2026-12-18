@@ -274,7 +274,7 @@ struct Smb2Server::Impl {
     uint32_t export_id = 1;
     uint16_t bound_port = 0;
     std::atomic<bool> stop { false };
-    int tcp_l = -1;
+    std::atomic<int> tcp_l { -1 };
     std::thread accept_th;
     std::mutex conns_mu;
     std::set<int> conns;
@@ -1096,8 +1096,10 @@ struct Smb2Server::Impl {
 
     void accept_loop() {
         while (!stop.load()) {
-            if (wait_fd(tcp_l, POLLIN, 200) != 0) continue;
-            int c = accept4(tcp_l, nullptr, nullptr, SOCK_CLOEXEC);
+            const int l = tcp_l.load();
+            if (l < 0) break;
+            if (wait_fd(l, POLLIN, 200) != 0) continue;
+            int c = accept4(l, nullptr, nullptr, SOCK_CLOEXEC);
             if (c < 0) continue;
             int one = 1;
             setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
@@ -1110,11 +1112,12 @@ struct Smb2Server::Impl {
         std::string e;
         fs = make_export_fs(opts.backend, opts.export_path, opts.readonly, &e);
         if (!fs) { if (err) *err = e; return -1; }
-        tcp_l = tcp_listen_on(opts.bind_ip, opts.port, 64, &e);
-        if (tcp_l < 0) { if (err) *err = e; return -1; }
+        const int l = tcp_listen_on(opts.bind_ip, opts.port, 64, &e);
+        tcp_l.store(l);
+        if (l < 0) { if (err) *err = e; return -1; }
         struct sockaddr_in la {};
         socklen_t ll = sizeof(la);
-        if (getsockname(tcp_l, reinterpret_cast<struct sockaddr*>(&la), &ll) == 0)
+        if (getsockname(l, reinterpret_cast<struct sockaddr*>(&la), &ll) == 0)
             bound_port = ntohs(la.sin_port);
         std::random_device rd;
         for (int i = 0; i < 16; ++i) server_guid[i] = uint8_t(rd());
@@ -1130,7 +1133,8 @@ struct Smb2Server::Impl {
 
     void stop_all() {
         if (stop.exchange(true)) return;
-        if (tcp_l >= 0) { shutdown(tcp_l, SHUT_RDWR); close(tcp_l); tcp_l = -1; }
+        const int l = tcp_l.exchange(-1);
+        if (l >= 0) { shutdown(l, SHUT_RDWR); close(l); }
         {
             std::lock_guard<std::mutex> lk(conns_mu);
             for (int c : conns) shutdown(c, SHUT_RDWR);
@@ -1149,7 +1153,7 @@ Smb2Server::Smb2Server(SmbdOptions opts) : impl_(new Impl(std::move(opts))) {}
 Smb2Server::~Smb2Server() { impl_->stop_all(); delete impl_; }
 int Smb2Server::start(std::string* err) { return impl_->start(err); }
 void Smb2Server::stop() { impl_->stop_all(); }
-bool Smb2Server::running() const { return impl_->tcp_l >= 0 && !impl_->stop.load(); }
+bool Smb2Server::running() const { return impl_->tcp_l.load() >= 0 && !impl_->stop.load(); }
 uint16_t Smb2Server::port() const { return impl_->bound_port; }
 const SmbdOptions& Smb2Server::options() const { return impl_->opts; }
 
