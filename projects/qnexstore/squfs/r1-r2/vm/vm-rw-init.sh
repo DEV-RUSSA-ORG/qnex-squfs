@@ -41,6 +41,7 @@ gen_src_tree() {
     /squfs genpattern --seed 12 --len 65536  --out /tmp/src/alpha/file_a2
     /squfs genpattern --seed 13 --len 4096   --out /tmp/src/beta/file_a3
     /squfs genpattern --seed 14 --len 10000  --out /tmp/src/file_b1
+    /squfs genpattern --seed 99 --len 12000  --out /tmp/src/file_b1x
     /squfs genpattern --seed 15 --len 50000  --out /tmp/src/file_c1
     /squfs genpattern --seed 16 --len 50000  --out /tmp/src/file_c2
     /squfs genpattern --seed 17 --len 300000 --out /tmp/src/big.bin
@@ -55,7 +56,7 @@ expected_tree() {
 ./alpha/file_a3.moved
 ./beta
 ./beta/deep2
-./beta/file_b1
+./beta/file_b1x
 ./beta/hard_a1
 ./big.bin
 ./empty
@@ -111,10 +112,14 @@ check_nlink() {
 check_fsync_matrix() {
     # durable file: full content survived the reset
     cmp "$MNT/alpha/file_a1" /tmp/src/alpha/file_a1 || fail "$1: fsync file lost data"
-    # no-fsync file: metadata durable (size) but data pages lost -> zeros
-    sz=$(stat -c %s "$MNT/beta/file_b1")
-    [ "$sz" = "10000" ] || fail "$1: file_b1 size=$sz want 10000"
-    cmp "$MNT/beta/file_b1" /dev/zero || fail "$1: file_b1 must be zeros"
+    # no-fsync file: metadata durable (size) but data pages lost -> the
+    # source pattern must NOT be readable back (any recycled-extent bytes
+    # are stale, never the just-written content)
+    sz=$(stat -c %s "$MNT/beta/file_b1x")
+    [ "$sz" = "12000" ] || fail "$1: file_b1x size=$sz want 12000"
+    if cmp "$MNT/beta/file_b1x" /tmp/src/file_b1x; then
+        fail "$1: file_b1x content survived the reset (writeback leak)"
+    fi
     # half-fsync file: head durable, tail zeros
     sz=$(stat -c %s "$MNT/file_c")
     [ "$sz" = "100000" ] || fail "$1: file_c size=$sz want 100000"
@@ -302,8 +307,9 @@ losetup -d /dev/loop4
 echo "ok: degraded mount (backup superblock) - read-only, EROFS, reads intact"
 
 # crash matrix: NOT durable - written into the page cache with background
-# writeback disabled, seconds before the reset; must be lost.
-cp /tmp/src/file_b1 "$MNT/beta/file_b1" || fail "cp file_b1"
+# writeback disabled, seconds before the reset; must be lost. The source is
+# unique (seed 99) so a recycled extent cannot mimic durability.
+cp /tmp/src/file_b1x "$MNT/beta/file_b1x" || fail "cp file_b1x"
 dd if=/tmp/src/file_c2 of="$MNT/file_c" bs=1000 seek=50 conv=notrunc || fail "write file_c tail"
 
 check_tree "PHASE1"
