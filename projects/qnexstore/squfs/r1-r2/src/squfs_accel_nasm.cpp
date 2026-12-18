@@ -101,8 +101,6 @@ uint32_t crc32c_nasm(const void* data, size_t len) {
     return ~raw;
 }
 
-uint64_t g_caps = 0;
-
 IAccel kNasmPlugin = {
     /*name*/ "nasm",
     /*caps*/ 0,  // patched after init
