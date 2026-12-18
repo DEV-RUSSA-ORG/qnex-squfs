@@ -67,7 +67,7 @@ squfs_xor_sse2:
     jb      .tail8
 .loop16:
     movdqu  xmm0, [rsi]
-    movdqa  xmm1, [rdx]
+    movdqu  xmm1, [rdx]
     pxor    xmm0, xmm1
     movdqu  [rdi], xmm0
     add     rsi, 16
