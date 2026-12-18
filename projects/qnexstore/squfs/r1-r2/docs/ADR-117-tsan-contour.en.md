@@ -29,6 +29,8 @@ Environment configuration that makes the detector work (verified on ai.lan, podm
 
 Integration addition (round 3, squfs-autonomous-r2-r6 after vfs+snap merge): `test_snap_gc` added to the targets (factually multithreaded per §3.1 — GC thread vs snapshot reader thread); run on ai.lan: `TSAN-SUMMARY: runs=3 findings=0 status=PASS` — no races detected in the snapshot contour.
 
+Integration addition (round 4, ЭТАП 3 wave stage3 after CIFS merge): `test_smbd` added to the targets (factually multithreaded per §3.1 — accept loop + per-connection threads). The first TSan run **found one race**: a plain `int tcp_l` read by `accept_loop()` while `stop_all()` wrote it during shutdown (`src/squfs_smbd.cpp`, Smb2Server::Impl). Fixed in code (never suppressed) in a dedicated commit: `tcp_l` is now `std::atomic<int>` with load/exchange discipline (the same pattern the iSCSI target uses for `stop_`). Re-run on ai.lan: `TSAN-SUMMARY: runs=1 findings=0 status=PASS` for test_smbd; full contour re-verified by the isolated gate. This validates the ADR-117 §3.1 criterion in action: a newly added multithreaded target was caught and fixed by the detector, not by stress invariants.
+
 ## 6. Rollback
 Reverting to the stress fallback (ADR-113 §6.3) requires a new verdict from the Roy Master: the detector is restored via environment configuration and is a mandatory stage of the isolated run.
 
