@@ -23,6 +23,8 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "$OUT"
 PROFS="seq append rand backup"
+PROFS_A="seq append backup"  # R1 (19.12): фаза A, крупные блоки конкурентно
+PROFS_B="rand"                  # R1: фаза B, rand отдельно (анти-дескрад HDD)
 pick() { # $1=comma list $2=idx0 -> element idx mod len
   local IFS=,; local arr=($1); local n=${#arr[@]}
   echo "${arr[$(( $2 % n ))]}"
@@ -32,7 +34,8 @@ run_plane() {
   echo "== plane $plane ports=$ports iter=$ITER"
   local pids=() i=0 prof port seqmode=""
   [ "$plane" = "iscsi" ] && seqmode="${ISCSI_SEQ:-}"    # parallel by default: squfs-target per-connection PDU ceiling fixed (32 MiB, ЭТАП 7); ISCSI_SEQ=1 forces sequential diagnostics
-  for prof in $PROFS; do
+  run_profs() {
+  for prof in $1; do
     port=$(pick "$ports" $i)
     local json="$OUT/$TAG-it$ITER-$plane-$prof.json"
     local out="$OUT/$TAG-it$ITER-$plane-$prof.out.log"
@@ -56,8 +59,14 @@ run_plane() {
     if [ -n "$seqmode" ]; then wait "${pids[-1]}" || rc=1; pids=(); fi
     sleep 1
   done
+  local w=0
+  for p in "${pids[@]}"; do wait "$p" || w=1; done
+  pids=()
+  return $w
+  }
   local rc=0
-  for p in "${pids[@]}"; do wait "$p" || rc=1; done
+  run_profs "$PROFS_A" || rc=1
+  run_profs "$PROFS_B" || rc=1
   for prof in $PROFS; do
     [ -f "$OUT/$TAG-it$ITER-$plane-$prof.json" ] && cat "$OUT/$TAG-it$ITER-$plane-$prof.json" || { echo "{\"plane\":\"$plane\",\"prof\":\"$prof\",\"error\":\"no-json\"}"; rc=1; }
   done
@@ -79,3 +88,21 @@ T1=$(date +%s)
 TOTAL=$(awk 'match($0,/"bytes":[0-9]+/){s+=substr($0,RSTART+8,RLENGTH-8)} END{print s+0}' "$OUT/$TAG-it$ITER-"*.json 2>/dev/null)
 awk -v iter="$ITER" -v tag="$TAG" -v w=$((T1-T0)) -v b="$TOTAL" \
   'BEGIN{printf "== matrix iter=%d tag=%s wall=%ds total_bytes=%d aggregate_mbps=%.1f\n", iter, tag, w, b, b/1048576.0/w}'
+
+# R1: канон-агрегат итерации — sum(bytes)/sum(wall) по всем ячейкам
+python3 - "$OUT" "$TAG" "$ITER" <<'PYAGG'
+import json, os, sys, glob
+out, tag, it = sys.argv[1], sys.argv[2], sys.argv[3]
+tot_b = 0; wall = 0.0; errs = 0; cells = 0
+for f in glob.glob(os.path.join(out, "%s-it%s-*.json" % (tag, it))):
+    try:
+        d = json.load(open(f))
+    except Exception:
+        continue
+    tot_b += d.get("bytes", 0)
+    wall += d.get("seconds", 0)
+    errs += d.get("errors", 0) + d.get("mismatches", 0) + d.get("wr_mismatches", 0)
+    cells += 1
+agg = tot_b / wall / 1048576.0 if wall > 0 else 0.0
+print("[aggregate] cells=%d bytes=%d wall_sum=%.0fs canon=sum-bytes/sum-wall=%.2f MB/s errors+mismatches=%d (канон >=46)" % (cells, tot_b, wall, agg, errs))
+PYAGG
