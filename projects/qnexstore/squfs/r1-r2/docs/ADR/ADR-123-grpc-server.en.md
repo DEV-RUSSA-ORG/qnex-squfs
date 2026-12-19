@@ -1,6 +1,6 @@
 # ADR-123 — Real gRPC SqufsManager server (codegen-stab replacement; build-image change)
 
-- **Date:** 2026-12-18 · **Status:** PROPOSED (canon-request pending the Roy Master's ratification; see `docs/RELEASE-CANON-GAP-grpc.md`)
+- **Date:** 2026-12-18 · **Status:** ACCEPTED (Roy Master, 2026-12-19 - gRPC A/B=Yes; merged into stage7: 1c2b1c5; unit gate 44/44; ratified; see `docs/RELEASE-CANON-GAP-grpc.md`)
 - **Basis:** ADR-121 (§2.3 gRPC contract, §4 consequences), idl/squfs.proto (canon, unchanged), ADR-117 (TSan contour)
 
 ## 1. Context
