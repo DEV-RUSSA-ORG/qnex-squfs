@@ -71,5 +71,8 @@ matrix-local.sh: PROFS_A=seq/append/backup конкурентно, PROFS_B=rand 
 ### gRPC — интегрировано (merge 1c2b1c5, ADR cf8a759)
 squfs-autonomous-release-audit слита в stage7 без конфликтов: gRPC SqufsManager (кодоген src/gen), CSI kubelet-контур, DomainGuardFs в data path, failopen-метрики, tiering recall, LLM-детерминизм. **Unit-gate 44/44** (test_meta_fuzz штатно 3m37s — лимит гейта 120 с рекомендовано поднять до 600). test_grpc_e2e = INFRA-SKIP на хосте (grpc++/protoc только в builder-контейнере; контейнерный DNS сейчас сломан — чинится отдельно). ADR-123-grpc-server (ru/en) = ACCEPTED; ADR-123-stage7-polygon-20tb остаётся PROPOSED до фактуры ФАЗ 1–5.
 
+### Приёмка ЭТАП 7 (19.12, приказ: исключить swarm000) — **SQUFS 1.0.0 ПРИНЯТ на контуре A**
+D3: swarm000/Contour S исключён из приёмки (узел недоступен; 20 ТБ в резерве продукта, ФАЗА 1 — по рецепту ADR-123 §5 при появлении канала). ФАЗА 3 канон: it13 (RAM-бекенды, --verify) 75.3 МБ/с ≥ 46, 12/12 ячеек 0 ошибок; HDD-фактура it12 37.0 задокументирована. Отчёт: r1-r2/docs/SQUFS-POLYGON-report.ru.md; ADR-123-stage7-polygon = ACCEPTED (ced5626).
+
 ### Итог волн 19.12
 ФАЗА 0 DONE · ФАЗА 1 BLOCKED (канал к swarm000) · ФАЗА 2 DONE · ФАЗА 3 итерации it10–it12 (канон 46 — на железе/переизмерение) · ФАЗА 4 DONE (f560b6f) · ФАЗА 5 pending (сводный отчёт — после ФАЗ 1/3). Канон-репозиторий: /mnt/array/qnex/squfs-auto/squfs.git, ветка stage7 = b8fa3bc.
