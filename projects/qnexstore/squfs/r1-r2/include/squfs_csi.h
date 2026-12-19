@@ -143,6 +143,20 @@ struct CsiControllerGetCapabilitiesResponse {
     std::vector<const char*> capabilities; // CREATE_DELETE_VOLUME, ...
 };
 
+// ControllerPublish/Unpublish: the controller-side attachment bookkeeping.
+// File targets publish on the node (NodePublish), so the controller RPCs
+// record/erase the node attachment — the kubelet-visible attach contour.
+struct CsiControllerPublishVolumeRequest {
+    std::string volume_id;
+    std::string node_id;
+    bool readonly = false;
+};
+struct CsiControllerPublishVolumeResponse {};
+struct CsiControllerUnpublishVolumeRequest {
+    std::string volume_id;
+    std::string node_id;
+};
+
 struct CsiNodeStageVolumeRequest {
     std::string volume_id;
     std::string staging_target_path;
@@ -173,6 +187,22 @@ struct CsiNodeGetCapabilitiesResponse {
     std::vector<const char*> capabilities;
 };
 
+// NodeGetVolumeStats: usage of a staged/published volume (capacity from the
+// adapter record, used/available from the rev1 extent allocation bitmap via
+// the read-only verify pass).
+struct CsiVolumeUsage {
+    uint64_t capacity_bytes = 0;
+    uint64_t used_bytes = 0;
+    uint64_t available_bytes = 0;
+};
+struct CsiNodeGetVolumeStatsRequest {
+    std::string volume_id;
+    std::string staging_target_path; // may be empty when published only
+};
+struct CsiNodeGetVolumeStatsResponse {
+    CsiVolumeUsage usage;
+};
+
 class CsiAdapter {
 public:
     // root owns the volume images (<root>/<volume_id>.img). node_id is
@@ -200,11 +230,11 @@ public:
                                            CsiValidateVolumeCapabilitiesResponse&) const;
     CsiStatus controller_get_capabilities(const CsiControllerGetCapabilitiesRequest&,
                                           CsiControllerGetCapabilitiesResponse&) const;
-    // Explicit CSI-contract stubs (file targets publish on the node).
-    CsiStatus controller_publish_volume(const std::string&, CsiStatus* out = nullptr) const {
-        if (out) *out = CsiStatus::err(CsiCode::Unimplemented, "controller_publish_volume: file target");
-        return CsiStatus::err(CsiCode::Unimplemented, "controller_publish_volume: file target");
-    }
+    // Controller-side attachment bookkeeping for file targets: the working
+    // ControllerPublish/Unpublish contour (idempotent; attachments are the
+    // record a kubelet attach flow expects before NodeStage).
+    CsiStatus controller_publish_volume(const CsiControllerPublishVolumeRequest&);
+    CsiStatus controller_unpublish_volume(const CsiControllerUnpublishVolumeRequest&);
 
     // ---- Node ----
     CsiStatus node_stage_volume(const CsiNodeStageVolumeRequest&);
@@ -214,17 +244,21 @@ public:
     CsiStatus node_get_info(const CsiNodeGetInfoRequest&, CsiNodeGetInfoResponse&) const;
     CsiStatus node_get_capabilities(const CsiNodeGetCapabilitiesRequest&,
                                     CsiNodeGetCapabilitiesResponse&) const;
+    CsiStatus node_get_volume_stats(const CsiNodeGetVolumeStatsRequest&,
+                                    CsiNodeGetVolumeStatsResponse&) const;
 
     // ---- introspection for tests/probe ----
     bool volume_exists(const std::string& volume_id) const;
     uint64_t volume_capacity(const std::string& volume_id) const;
     size_t staged_count(const std::string& volume_id) const;
     size_t published_count(const std::string& volume_id) const;
+    size_t attached_count(const std::string& volume_id) const;
 
 private:
     struct VolRec {
         std::string path;
         uint64_t capacity = 0;
+        std::set<std::string> attached;   // controller-side attachments (node ids)
         std::set<std::string> staged;
         std::set<std::string> published;
     };

@@ -8,6 +8,7 @@
 // UNIMPLEMENTED controller-publish stub.
 #include "squfs_csi.h"
 #include "squfs01.h"
+#include "squfs_image.h"
 #include "test_util.h"
 
 #include <cerrno>
@@ -132,9 +133,27 @@ int main() {
         }
         CsiControllerGetCapabilitiesResponse cc;
         CHECK(ad.controller_get_capabilities({}, cc).is_ok());
-        CHECK(cc.capabilities.size() == 3);
-        CHECK(ad.controller_publish_volume("vol-a").code == CsiCode::Unimplemented);
-        std::cout << "ok: ValidateVolumeCapabilities + controller caps + publish stub\n";
+        CHECK(cc.capabilities.size() == 4);
+        CHECK(cc.capabilities[3] == std::string("PUBLISH_UNPUBLISH_VOLUME"));
+        {
+            CsiStatus st = ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-a", "", false});
+            CHECK(st.code == CsiCode::InvalidArgument); // node_id empty
+            st = ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"ghost", "node-1", false});
+            CHECK(st.code == CsiCode::NotFound);
+            CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-a", "node-1", false}).is_ok());
+            CHECK(ad.attached_count("vol-a") == 1);
+            CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-a", "node-1", false}).is_ok());
+            CHECK(ad.attached_count("vol-a") == 1); // idempotent
+            CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-a", "node-2", false}).is_ok());
+            CHECK(ad.attached_count("vol-a") == 2);
+            CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-a", "node-1"}).is_ok());
+            CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-a", "node-1"}).is_ok()); // idem
+            CHECK(ad.attached_count("vol-a") == 1);
+            CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-a", "node-2"}).is_ok());
+            CHECK(ad.attached_count("vol-a") == 0);
+            CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"ghost", "node-9"}).is_ok()); // idem
+        }
+        std::cout << "ok: ValidateVolumeCapabilities + controller caps + publish/unpublish contour\n";
 
         // ---- Node lifecycle (file targets) -----------------------------------
         const std::string stage_path = dir + "/stage/vol-a";
@@ -204,6 +223,12 @@ int main() {
         CsiStatus st = ad.delete_volume(CsiDeleteVolumeRequest{"vol-a"});
         CHECK(st.code == CsiCode::FailedPrecondition); // still staged
         CHECK(ad.node_unstage_volume(CsiNodeUnstageVolumeRequest{"vol-a", stage_path}).is_ok());
+        CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-a", "node-1", false}).is_ok());
+        st = ad.delete_volume(CsiDeleteVolumeRequest{"vol-a"});
+        CHECK(st.code == CsiCode::FailedPrecondition); // still attached
+        CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-a", "node-1"}).is_ok());
+        CHECK(ad.node_stage_volume(CsiNodeStageVolumeRequest{"vol-a", stage_path, {},}).is_ok());
+        CHECK(ad.node_unstage_volume(CsiNodeUnstageVolumeRequest{"vol-a", stage_path}).is_ok());
         CHECK(ad.node_unpublish_volume(CsiNodeUnpublishVolumeRequest{"vol-a", dir + "/targets/ro"})
                   .is_ok());
         CHECK(ad.delete_volume(CsiDeleteVolumeRequest{"vol-a"}).is_ok());
@@ -236,7 +261,77 @@ int main() {
         CsiNodeGetCapabilitiesResponse nc;
         CHECK(ad.node_get_capabilities({}, nc).is_ok());
         CHECK(nc.capabilities.size() == 2);
+        CHECK(nc.capabilities[1] == std::string("GET_VOLUME_STATS"));
         std::cout << "ok: NodeGetInfo/NodeGetCapabilities\n";
+
+        // ---- E2E kubelet-style cycle (release-audit wave) -------------------
+        // CreateVolume -> ControllerPublish -> NodeStage -> NodePublish ->
+        // byte-exact write/read through the published target -> Stats ->
+        // NodeUnpublish -> NodeUnstage -> ControllerUnpublish -> DeleteVolume,
+        // every step repeated to pin CSI idempotency.
+        CsiCreateVolumeResponse kv;
+        CHECK(ad.create_volume(CsiCreateVolumeRequest{"vol-k", 4 * 1024 * 1024, 0, {}, {}}, kv).is_ok());
+        CHECK(kv.volume.capacity_bytes == 4 * 1024 * 1024);
+        {
+            CsiNodeGetVolumeStatsResponse sr;
+            CsiStatus st = ad.node_get_volume_stats(CsiNodeGetVolumeStatsRequest{"vol-k", ""}, sr);
+            CHECK(st.code == CsiCode::FailedPrecondition); // not staged/published yet
+            st = ad.node_get_volume_stats(CsiNodeGetVolumeStatsRequest{"ghost", ""}, sr);
+            CHECK(st.code == CsiCode::NotFound);
+        }
+        CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-k", "creep-test", false}).is_ok());
+        CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-k", "creep-test", false}).is_ok());
+        CHECK(ad.attached_count("vol-k") == 1);
+        const std::string k_stage = dir + "/stage/vol-k";
+        const std::string k_target = dir + "/targets/vol-k";
+        CHECK(ad.node_stage_volume(CsiNodeStageVolumeRequest{"vol-k", k_stage, {},}).is_ok());
+        CHECK(ad.node_stage_volume(CsiNodeStageVolumeRequest{"vol-k", k_stage, {},}).is_ok());
+        CHECK(ad.staged_count("vol-k") == 1);
+        CHECK(ad.node_publish_volume(CsiNodePublishVolumeRequest{"vol-k", k_stage, k_target, {}, false}).is_ok());
+        CHECK(ad.node_publish_volume(CsiNodePublishVolumeRequest{"vol-k", k_stage, k_target, {}, false}).is_ok());
+        CHECK(ad.published_count("vol-k") == 1);
+        // data path through the published file target: raw extent write into
+        // the image, then byte-exact read back through the symlinked target.
+        {
+            std::vector<uint8_t> want(8192);
+            fill_pattern(want.data(), want.size(), 0xC51);
+            squfs::Image img;
+            std::string oerr;
+            CHECK(img.open_rw(dir + "/vol-k.img", oerr) == 0);
+            // data extent 1 of THIS image (past the root-dir extent 0), from
+            // the superblock's own data_offset — never a fixed constant.
+            const uint64_t off = img.info().sb.data_offset + SQUFS_EXTENT_BYTES;
+            CHECK(img.write_at(off, want.data(), want.size()) == 0);
+            img.close();
+            int fd = ::open(k_target.c_str(), O_RDONLY | O_CLOEXEC);
+            CHECK(fd >= 0);
+            std::vector<uint8_t> got(8192);
+            CHECK(::pread(fd, got.data(), got.size(), static_cast<off_t>(off)) ==
+                  static_cast<ssize_t>(got.size()));
+            ::close(fd);
+            CHECK(got == want); // byte-exact through the published target
+        }
+        {
+            CsiNodeGetVolumeStatsResponse sr;
+            CHECK(ad.node_get_volume_stats(CsiNodeGetVolumeStatsRequest{"vol-k", k_stage}, sr).is_ok());
+            CHECK(sr.usage.capacity_bytes == 4 * 1024 * 1024);
+            CHECK(sr.usage.used_bytes >= SQUFS_EXTENT_BYTES);
+            CHECK(sr.usage.used_bytes <= sr.usage.capacity_bytes);
+            CHECK(sr.usage.available_bytes == sr.usage.capacity_bytes - sr.usage.used_bytes);
+        }
+        CHECK(ad.node_unpublish_volume(CsiNodeUnpublishVolumeRequest{"vol-k", k_target}).is_ok());
+        CHECK(ad.node_unpublish_volume(CsiNodeUnpublishVolumeRequest{"vol-k", k_target}).is_ok());
+        CHECK(ad.published_count("vol-k") == 0);
+        CHECK(ad.node_unstage_volume(CsiNodeUnstageVolumeRequest{"vol-k", k_stage}).is_ok());
+        CHECK(ad.node_unstage_volume(CsiNodeUnstageVolumeRequest{"vol-k", k_stage}).is_ok());
+        CHECK(ad.staged_count("vol-k") == 0);
+        CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-k", "creep-test"}).is_ok());
+        CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-k", "creep-test"}).is_ok());
+        CHECK(ad.attached_count("vol-k") == 0);
+        CHECK(ad.delete_volume(CsiDeleteVolumeRequest{"vol-k"}).is_ok());
+        CHECK(ad.delete_volume(CsiDeleteVolumeRequest{"vol-k"}).is_ok()); // idempotent
+        CHECK(::access((dir + "/vol-k.img").c_str(), F_OK) != 0);
+        std::cout << "ok: E2E kubelet cycle (publish->stage->publish-target->byte-exact->stats->unpublish chain)\n";
     }
     remove_tree(dir);
     std::cout << "TEST-CSI-SUMMARY: ALL PASS\n";
