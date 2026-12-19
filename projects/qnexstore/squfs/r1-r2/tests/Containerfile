@@ -1,4 +1,10 @@
 FROM docker.io/library/debian:12-slim
+# Release-audit wave: protobuf + gRPC toolchain for the real SqufsManager
+# server (src/squfs_grpc_server.cpp, ADR-123 proposal). Canonicality of this
+# addition is the subject of docs/RELEASE-CANON-GAP-grpc.md; the generated
+# codegen is checked in, so the --network=none gate builds without protoc.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     g++ make libgcrypt20-dev linux-headers-amd64 nasm ca-certificates \
+    protobuf-compiler libprotobuf-dev libgrpc++-dev protobuf-compiler-grpc \
+    pkg-config \
     && rm -rf /var/lib/apt/lists/*

@@ -93,6 +93,10 @@ struct NfsdOptions {
     std::string bind_ip = "0.0.0.0";
     uint16_t port = 2049;                 // port 0 = ephemeral (tests)
     bool readonly = false;
+    // Release-audit wave: optional injected storage adapter (e.g. a
+    // domain-guarded IExportFs). When null the server builds one from
+    // backend/export_path as before. Ownership transfers to the server at start().
+    IExportFs* export_fs = nullptr;
 };
 
 class Nfs3Server {

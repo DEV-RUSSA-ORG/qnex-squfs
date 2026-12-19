@@ -2,6 +2,7 @@
 #include "squfs_metrics.h"
 
 #include "squfs_cas.h"
+#include "squfs_llm.h"
 #include "squfs_tier.h"
 
 #include <cctype>
@@ -230,6 +231,21 @@ int metrics_from_tier_pool(MetricsRegistry& reg, const TierPool& pool, std::stri
     reg.gauge_set("squfs_tier_cold_extents", static_cast<int64_t>(cold), err);
     reg.gauge_set("squfs_tier_stub_extents", static_cast<int64_t>(stub), err);
     return err.empty() ? 0 : -EINVAL;
+}
+
+int metrics_from_emergency(MetricsRegistry& reg, const EmergencyMode& em, std::string& err) {
+    int rc = 0;
+    auto set = [&](const char* name, int64_t v) {
+        if (reg.gauge_set(name, v, err) != 0) rc = -EINVAL;
+    };
+    set("squfs_failopen_llm_up", em.service_up(ServiceId::Llm) ? 1 : 0);
+    set("squfs_failopen_kms_up", em.service_up(ServiceId::Kms) ? 1 : 0);
+    set("squfs_failopen_gpu_up", em.service_up(ServiceId::Gpu) ? 1 : 0);
+    set("squfs_failopen_emergency", em.emergency() ? 1 : 0);
+    set("squfs_failopen_degraded_services",
+        static_cast<int64_t>(em.degraded().size()));
+    set("squfs_failopen_rep_degraded", em.rep_degraded() ? 1 : 0);
+    return rc;
 }
 
 } // namespace squfs
