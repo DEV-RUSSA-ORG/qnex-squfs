@@ -38,6 +38,8 @@ static void usage(std::ostream& os) {
        << "  squfs mkimg <image> --size <bytes|KiB|MiB|GiB> [--label <text>] [--inodes <N>]\n"
        << "  squfs kvolinit <blkdev> --size <bytes|KiB|MiB|GiB> [--label <text>]   (disposable VM via /dev/qnex)\n"
        << "  squfs write <image|blkdev> --offset <bytes> --file <input> [--len <8192|65536>] [--crash-at <1..8>] [--via-qnex]\n"
+       << "      (offset must be >= 1 MiB data floor (SQUFS_DATA_OFFSET); 8 KiB (len 8192) / 64 KiB (len 65536) aligned;\n"
+       << "       offsets below the data floor are the metadata/WAL region -> EINVAL)\n"
        << "  squfs read <image|blkdev> --offset <bytes> [--len <bytes>] [--out <file>] [--via-qnex]\n"
        << "  squfs read <image> --snap <name> <path> [--offset <bytes>] [--len <bytes>] [--out <file>]\n"
        << "  squfs sync <image|blkdev> [--via-qnex]\n"
