@@ -6,14 +6,22 @@
 // READDIRPLUS -> REMOVE -> GETATTR(ENOENT) -> UMNT, plus MKDIR/RENAME/RMDIR,
 // SETATTR-truncate, READDIR paging, stale/bad handles, ACCESS/FSINFO/FSSTAT/
 // PATHCONF smoke. Phases: readonly export, squfs stub backend (EOPNOTSUPP).
+#include "squfs_backend.h"
+#include "squfs_domguard.h"
+#include "squfs_domains.h"
 #include "squfs_nfsd.h"
+#include "squfs_tier.h"
 #include "test_util.h"
 
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <iostream>
+#include <map>
+#include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 #include <arpa/inet.h>
@@ -137,6 +145,8 @@ enum : uint32_t {
     NFS3ERR_INVAL = 22, NFS3ERR_ROFS = 30, NFS3ERR_STALE = 70,
     NFS3ERR_BADHANDLE = 10001, NFS3ERR_NOTSUPP = 10004,
 };
+// MOUNTv3 status codes used by the test
+enum : uint32_t { MNT3ERR_ACCES = 13, MNT3ERR_NOTSUPP = 10004 };
 constexpr uint32_t PROG_NFS = 100003, PROG_MNT = 100005;
 
 void put_fh(XdrWriter& w, const std::vector<uint8_t>& fh) { w.opaque(fh.data(), fh.size()); }
@@ -212,6 +222,125 @@ std::vector<uint8_t> mnt_root(RpcClient& mc, std::vector<uint8_t>& storage) {
 }
 
 } // namespace
+
+
+// ---- tier-backed IExportFs (release-audit wave): extents as flat files ----
+// "e%07llu"; a stubbed extent reads as -EIO (offline) until TierPool::recall
+// brings it back CRC-verified — the tiering recall contour served through a
+// Front-End target.
+class TierExportFs : public IExportFs {
+public:
+    explicit TierExportFs(TierPool* pool) : pool_(pool) {}
+
+    const char* name() const override { return "tier"; }
+
+    static bool parse_ext(const std::string& rel, uint64_t* ext) {
+        if (rel.size() != 8 || rel[0] != 'e') return false;
+        uint64_t v = 0;
+        for (size_t i = 1; i < 8; ++i) {
+            if (rel[i] < '0' || rel[i] > '9') return false;
+            v = v * 10 + uint64_t(rel[i] - '0');
+        }
+        *ext = v;
+        return true;
+    }
+
+    int stat(const std::string& rel, ExportAttr* out) override {
+        if (rel.empty()) { // export root
+            out->file_id = 1;
+            out->type = 2; // NF3DIR
+            out->mode = 0755;
+            return 0;
+        }
+        uint64_t ext;
+        if (!parse_ext(rel, &ext)) return -ENOENT;
+        const TierExtRec* rec = pool_->stat(ext);
+        if (!rec) return -ENOENT;
+        out->file_id = ext + 1;
+        out->type = 1; // NF3REG
+        out->mode = 0644;
+        out->size = kExt;
+        out->used = kExt;
+        return 0;
+    }
+
+    int open(const std::string& rel, int, uint32_t) override {
+        uint64_t ext;
+        if (!parse_ext(rel, &ext)) return -ENOENT;
+        if (!pool_->stat(ext)) return -ENOENT;
+        int fh = next_fh_++;
+        fhs_[fh] = ext;
+        return fh;
+    }
+
+    ssize_t read(int fh, uint64_t offset, void* buf, size_t len) override {
+        auto it = fhs_.find(fh);
+        if (it == fhs_.end()) return -EBADF;
+        if (offset != 0 || len != kExt) {
+            if (offset >= kExt) return 0;
+            if (offset + len > kExt) len = size_t(kExt - offset);
+        }
+        std::vector<uint8_t> tmp(kExt);
+        // STUB extents are offline (-ENODATA) -> surface as -EIO to the target
+        ssize_t rc = pool_->read(it->second, tmp.data());
+        if (rc < 0) return -EIO;
+        std::memcpy(buf, tmp.data() + offset, len);
+        return ssize_t(len);
+    }
+
+    ssize_t write(int fh, uint64_t offset, const void* buf, size_t len) override {
+        auto it = fhs_.find(fh);
+        if (it == fhs_.end()) return -EBADF;
+        std::vector<uint8_t> tmp(kExt, 0);
+        if (offset >= kExt) return 0;
+        if (offset + len > kExt) len = size_t(kExt - offset);
+        ssize_t rc = pool_->read(it->second, tmp.data());
+        if (rc < 0) {
+            if (pool_->recall(it->second) != 0) return -EIO;
+            if (pool_->read(it->second, tmp.data()) < 0) return -EIO;
+        }
+        std::memcpy(tmp.data() + offset, buf, len);
+        if (pool_->write(it->second, tmp.data()) != ssize_t(kExt)) return -EIO;
+        return ssize_t(len);
+    }
+
+    int flush(int) override { return 0; }
+    int close(int fh) override { fhs_.erase(fh); return 0; }
+
+    int create(const std::string& rel, uint32_t, bool exclusive) override {
+        uint64_t ext;
+        if (!parse_ext(rel, &ext)) return -EINVAL;
+        if (pool_->stat(ext)) return exclusive ? -EEXIST : 0;
+        std::vector<uint8_t> zeros(kExt, 0);
+        return pool_->write(ext, zeros.data()) == ssize_t(kExt) ? 0 : -EIO;
+    }
+
+    int mkdir(const std::string&, uint32_t) override { return -EOPNOTSUPP; }
+    int remove(const std::string& rel) override {
+        uint64_t ext;
+        if (!parse_ext(rel, &ext)) return -EINVAL;
+        return pool_->stat(ext) ? -EOPNOTSUPP : -ENOENT;
+    }
+    int rmdir(const std::string&) override { return -EOPNOTSUPP; }
+    int rename(const std::string&, const std::string&) override { return -EOPNOTSUPP; }
+    int setattr(const std::string&, const ExportSetattr&) override { return -EOPNOTSUPP; }
+    int readdir(const std::string& rel, std::vector<ExportDirent>* out) override {
+        if (!rel.empty()) return -ENOTDIR;
+        for (uint64_t e : pool_->extents()) {
+            char nm[16];
+            std::snprintf(nm, sizeof(nm), "e%07llu", static_cast<unsigned long long>(e));
+            out->push_back(ExportDirent{nm, e + 1});
+        }
+        return 0;
+    }
+
+    static constexpr uint64_t kExt = 64 * 1024;
+
+private:
+    TierPool* pool_;
+    int next_fh_ = 1;
+    std::map<int, uint64_t> fhs_;
+};
 
 int main() {
     const std::string export_dir = make_temp_dir("nfsd-export");
@@ -670,6 +799,179 @@ int main() {
         close(mc_fd);
         server.stop();
         std::cout << "ok: squfs stub backend answers MNT with MNT3ERR_NOTSUPP (IExportFs contract)\n";
+    }
+
+    // ---- domain-guarded export phase (release-audit wave): the domain ACL
+    // enforced in the data path answers NFS ops of a foreign domain with
+    // NFS3ERR_ACCES; a one-way read bridge opens READ only. ----
+    {
+        const std::string g_dir = make_temp_dir("nfsd-domguard");
+        {
+            int fd = ::open((g_dir + "/note.txt").c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            CHECK(fd >= 0);
+            const char* note = "hello-domains";
+            CHECK(::write(fd, note, 13) == 13);
+            ::close(fd);
+        }
+        DomainGraph g;
+        std::string gerr;
+        CHECK(g.domain_add(DomainId{0}, "core", gerr) == 0);
+        CHECK(g.domain_add(DomainId{1}, "edge", gerr) == 0);
+        CHECK(g.volume_add("vol0", DomainId{0}, gerr) == 0);
+        std::ostringstream audit;
+
+        auto serve = [&](DomainId actor) {
+            auto inner = make_export_fs("posix", g_dir, false, &gerr);
+            CHECK(inner != nullptr);
+            auto* guard = new DomainGuardFs(std::move(inner), &g, actor, "vol0", &audit);
+            NfsdOptions opts;
+            opts.export_path = g_dir;
+            opts.bind_ip = "127.0.0.1";
+            opts.port = 0;
+            opts.export_fs = guard;
+            auto server = std::make_unique<Nfs3Server>(std::move(opts));
+            std::string err;
+            CHECK(server->start(&err) == 0);
+            return std::pair<std::unique_ptr<Nfs3Server>, DomainGuardFs*>{std::move(server), guard};
+        };
+
+        // foreign domain, no grant: the export root itself is invisible —
+        // MNT is answered with MNT3ERR_ACCES before any data-path op.
+        {
+            auto [server, guard] = serve(DomainId{1});
+            (void)guard;
+            int mc_fd = tcp_connect_port(server->port());
+            RpcClient mc(mc_fd);
+            std::vector<uint8_t> storage;
+            {
+                XdrWriter a; a.str("/");
+                XdrReader r = mc.call(PROG_MNT, 3, 1, a, storage);
+                uint32_t st;
+                CHECK(r.u32(st) && st == MNT3ERR_ACCES); // guard denies root stat
+            }
+            CHECK(g.denials().size() >= 1);
+            CHECK(g.denials().back().reason == DomainDeny::NoBridge);
+            CHECK(audit.str().find("op=stat perm=R reason=NO_BRIDGE") != std::string::npos);
+            close(mc_fd);
+            server->stop();
+        }
+
+        // one-way bridge D1->D0 carrying Read: READ is byte-exact, WRITE denied
+        CHECK(g.bridge_add(DomainId{1}, DomainId{0}, static_cast<uint8_t>(DomainPerm::Read), gerr) == 0);
+        {
+            auto [server, guard] = serve(DomainId{1});
+            (void)guard;
+            int mc_fd = tcp_connect_port(server->port());
+            RpcClient mc(mc_fd);
+            std::vector<uint8_t> storage;
+            std::vector<uint8_t> root_fh = mnt_root(mc, storage);
+            int nc_fd = tcp_connect_port(server->port());
+            RpcClient nc(nc_fd);
+            std::vector<uint8_t> fh;
+            {
+                XdrWriter a; put_fh(a, root_fh); a.str("note.txt");
+                XdrReader r = nc.call(PROG_NFS, 3, 3, a, storage);
+                uint32_t st;
+                CHECK(r.u32(st) && st == 0);
+                CHECK(r.opaque(fh));
+            }
+            {
+                XdrWriter a; put_fh(a, fh); a.u64(0); a.u32(13);
+                XdrReader r = nc.call(PROG_NFS, 3, 6, a, storage);
+                uint32_t st, cnt, eof; Fattr f {};
+                std::vector<uint8_t> data;
+                CHECK(r.u32(st) && st == 0);
+                CHECK(read_post_attr(r, &f));
+                CHECK(r.u32(cnt) && r.u32(eof));
+                CHECK(r.opaque(data));
+                CHECK(data.size() == 13);
+                CHECK(std::string(reinterpret_cast<const char*>(data.data()), 13) == "hello-domains");
+            }
+            {
+                const char* blk = "tamper-attempt";
+                XdrWriter a; put_fh(a, fh); a.u64(0); a.u32(14); a.u32(2);
+                a.opaque(reinterpret_cast<const uint8_t*>(blk), 14);
+                XdrReader r = nc.call(PROG_NFS, 3, 7, a, storage);
+                uint32_t st;
+                CHECK(r.u32(st) && st == NFS3ERR_ACCES); // bridge carries no Write
+                CHECK(g.denials().back().reason == DomainDeny::PermMissing);
+            }
+            CHECK(audit.str().find("op=open perm=W reason=PERM_MISSING") != std::string::npos);
+            close(nc_fd); close(mc_fd);
+            server->stop();
+        }
+        remove_tree(g_dir);
+        std::cout << "ok: domain-guarded export (foreign -> NFS3ERR_ACCES + audit; read bridge -> byte-exact READ, WRITE denied)\n";
+    }
+
+    // ---- tiering recall through the target (release-audit wave): an
+    // extent stubbed out to the offline tier reads as an error via NFS until
+    // TierPool::recall brings it back CRC-verified. ----
+    {
+        const std::string t_dir = make_temp_dir("nfsd-tier");
+        std::string terr;
+        auto hot = make_file_backend(t_dir + "/hot.img", false, &terr);
+        CHECK(hot != nullptr);
+        auto warm = make_file_backend(t_dir + "/warm.img", false, &terr);
+        CHECK(warm != nullptr);
+        TierPoolOptions topts;
+        topts.extent_bytes = TierExportFs::kExt;
+        topts.stripe_bytes = 2 * TierExportFs::kExt;
+        topts.archive_path = t_dir + "/lto.bin";
+        TierPool pool(hot.get(), warm.get(), topts, &terr);
+        std::vector<uint8_t> golden(TierExportFs::kExt);
+        fill_matrix(golden, 0x71);
+        CHECK(pool.write(7, golden.data()) == ssize_t(golden.size()));
+        CHECK(pool.stub_out(7) == 0);
+
+        auto* tier_fs = new TierExportFs(&pool);
+        NfsdOptions opts;
+        opts.export_path = t_dir;
+        opts.bind_ip = "127.0.0.1";
+        opts.port = 0;
+        opts.export_fs = tier_fs;
+        Nfs3Server server(std::move(opts));
+        std::string err;
+        CHECK(server.start(&err) == 0);
+        int mc_fd = tcp_connect_port(server.port());
+        RpcClient mc(mc_fd);
+        std::vector<uint8_t> storage;
+        std::vector<uint8_t> root_fh = mnt_root(mc, storage);
+        int nc_fd = tcp_connect_port(server.port());
+        RpcClient nc(nc_fd);
+        // offline: LOOKUP resolves metadata, READ reports an error
+        std::vector<uint8_t> fh;
+        {
+            XdrWriter a; put_fh(a, root_fh); a.str("e0000007");
+            XdrReader r = nc.call(PROG_NFS, 3, 3, a, storage);
+            uint32_t st;
+            CHECK(r.u32(st) && st == 0);
+            CHECK(r.opaque(fh));
+        }
+        {
+            XdrWriter a; put_fh(a, fh); a.u64(0); a.u32(uint32_t(golden.size()));
+            XdrReader r = nc.call(PROG_NFS, 3, 6, a, storage);
+            uint32_t st;
+            CHECK(r.u32(st));
+            CHECK(st != 0); // offline extent: not served
+        }
+        // recall (CRC-verified) -> READ byte-exact through the same target
+        CHECK(pool.recall(7) == 0);
+        {
+            XdrWriter a; put_fh(a, fh); a.u64(0); a.u32(uint32_t(golden.size()));
+            XdrReader r = nc.call(PROG_NFS, 3, 6, a, storage);
+            uint32_t st, cnt, eof; Fattr f {};
+            std::vector<uint8_t> got;
+            CHECK(r.u32(st) && st == 0);
+            CHECK(read_post_attr(r, &f));
+            CHECK(r.u32(cnt) && r.u32(eof));
+            CHECK(r.opaque(got));
+            CHECK(got == golden);
+        }
+        close(nc_fd); close(mc_fd);
+        server.stop();
+        remove_tree(t_dir);
+        std::cout << "ok: tiering recall via NFS target (offline -> error, recall -> byte-exact)\n";
     }
 
     remove_tree(export_dir);

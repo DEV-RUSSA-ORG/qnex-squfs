@@ -5,6 +5,7 @@
 // (op counters, latency histogram counts, error mapping, volume/snapshot/
 // rep gauges) including a concurrent scrape fan-in (registry is mutex-guarded
 // and ships in the TSan contour via this target).
+#include "squfs_llm.h"
 #include "squfs_metrics.h"
 #include "squfs_cas.h"
 #include "squfs_backend.h"
@@ -282,6 +283,48 @@ int main() {
             CHECK(!fail.load());
         }
         std::cout << "ok: concurrent scrape fan-in 4x25\n";
+
+        srv.stop();
+        remove_tree(dir);
+    }
+
+    // ---- fail-open gauges on /metrics (release-audit wave, ADR-121 f2) ------
+    {
+        const std::string dir = make_temp_dir("metrics-failopen");
+        MetricsRegistry reg;
+        EmergencyMode em;
+        std::string sem;
+        CHECK(em.set_service(ServiceId::Llm, true, sem) == 0);
+        CHECK(em.set_service(ServiceId::Kms, true, sem) == 0);
+        CHECK(em.set_service(ServiceId::Gpu, true, sem) == 0);
+        RestServer srv(dir);
+        srv.attach_metrics(&reg);
+        srv.attach_failopen(&em);
+        std::string err;
+        CHECK(srv.start(0, err) == 0);
+
+        HttpResp s = http_get(srv.port(), "/metrics");
+        CHECK(s.status == 200);
+        CHECK(line_val(s.body, "squfs_failopen_llm_up ") == 1);
+        CHECK(line_val(s.body, "squfs_failopen_kms_up ") == 1);
+        CHECK(line_val(s.body, "squfs_failopen_gpu_up ") == 1);
+        CHECK(line_val(s.body, "squfs_failopen_emergency ") == 0);
+        CHECK(line_val(s.body, "squfs_failopen_degraded_services ") == 0);
+        CHECK(line_val(s.body, "squfs_failopen_rep_degraded ") == 0);
+
+        // llm + gpu down -> emergency markers visible to the observer
+        std::string e1, e2;
+        CHECK(em.set_service(ServiceId::Llm, false, e1) == 0);
+        CHECK(em.set_service(ServiceId::Gpu, false, e2) == 0);
+        em.set_rep_degraded(true);
+        s = http_get(srv.port(), "/metrics");
+        CHECK(line_val(s.body, "squfs_failopen_llm_up ") == 0);
+        CHECK(line_val(s.body, "squfs_failopen_kms_up ") == 1);
+        CHECK(line_val(s.body, "squfs_failopen_gpu_up ") == 0);
+        CHECK(line_val(s.body, "squfs_failopen_emergency ") == 1);
+        CHECK(line_val(s.body, "squfs_failopen_degraded_services ") == 2);
+        CHECK(line_val(s.body, "squfs_failopen_rep_degraded ") == 1);
+        std::cout << "ok: squfs_failopen_* gauges on /metrics (up/emergency/degraded/rep)\n";
 
         srv.stop();
         remove_tree(dir);
