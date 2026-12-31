@@ -25,6 +25,11 @@ static void put_be16(uint8_t* p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = 
 static void put_be32(uint8_t* p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
 static uint16_t get_be16(const uint8_t* p) { return (uint16_t)((p[0] << 8) | p[1]); }
 static uint32_t get_be32(const uint8_t* p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
+static uint64_t get_be64(const uint8_t* p) { return ((uint64_t)get_be32(p) << 32) | get_be32(p + 4); }
+
+// Per-connection PDU data ceiling: the engine serves at most 65536 blocks x 512
+// bytes per command, so a larger Data-In/Data-Out segment can never be executed.
+constexpr size_t kMaxPduData = 65536u * SQUFS_SCSI_BLOCK; // 32 MiB
 
 // ---------------------------------------------------------------- FileBlockDev
 
@@ -156,7 +161,12 @@ void IscsiTarget::handle_conn(int c, IscsiTarget* self) {
         const uint8_t op = bhs[0] & 0x3f;
         const uint32_t ahs_len = ((uint32_t)bhs[4] << 16) | ((uint32_t)bhs[5] << 8) | bhs[6];
         const uint32_t dlen = get_be32(bhs + 8);
-        if (ahs_len > sizeof(ahs) || dlen > data.size()) break;
+        if (ahs_len > sizeof(ahs) || dlen > kMaxPduData) break;
+        // Grow the per-connection segment buffer to the PDU size; the old fixed
+        // 256 KiB vector dropped any client whose single PDU exceeded it
+        // (silent connection break, no response — ЭТАП 7 finding: reads of
+        // never-written blocks plus connection resets under parallel load).
+        if (dlen > data.size()) data.resize(dlen);
         if (ahs_len && read_full_to(c, ahs, ahs_len, 3000) != 0) break;
         if (dlen && read_full_to(c, data.data(), dlen, 3000) != 0) break;
 
@@ -182,7 +192,7 @@ void IscsiTarget::handle_conn(int c, IscsiTarget* self) {
             if (is_write) {
                 need = (cdb[0] == SCSI_OP_WRITE_16) ? (size_t)get_be32(cdb + 10) * SQUFS_SCSI_BLOCK
                                                     : (size_t)get_be16(cdb + 7) * SQUFS_SCSI_BLOCK;
-                if (need > data.size()) data.resize(need);
+                if (need > data.size() && need <= kMaxPduData) data.resize(need);
                 size_t got = dlen;
                 while (got < need) { // continuation Data-Out PDUs
                     if (read_full_to(c, bhs, 48, 5000) != 0) { close(c); return; }
@@ -196,8 +206,28 @@ void IscsiTarget::handle_conn(int c, IscsiTarget* self) {
             }
             ScsiResult sr;
             {
-                std::lock_guard<std::mutex> lk(self->eng_mu_);
-                sr = self->eng_.execute(cdb, data.data(), is_write ? need : 0);
+                // R2 (19.12): striped locks by LBA; SYNC берёт все шарды по возрастанию.
+                const uint8_t cop = cdb[0];
+                if (cop == SCSI_OP_READ_10 || cop == SCSI_OP_READ_16 ||
+                    cop == SCSI_OP_WRITE_10 || cop == SCSI_OP_WRITE_16) {
+                    const bool is16 = (cop == SCSI_OP_READ_16 || cop == SCSI_OP_WRITE_16);
+                    const uint64_t lba = is16 ? get_be64(cdb + 2) : get_be32(cdb + 2);
+                    const uint32_t nblk = is16 ? get_be32(cdb + 10) : get_be16(cdb + 7);
+                    size_t s0 = IscsiTarget::eng_shard(lba);
+                    size_t s1 = IscsiTarget::eng_shard(lba + (nblk ? nblk - 1 : 0));
+                    if (s1 < s0) std::swap(s0, s1);
+                    std::lock_guard<std::mutex> l0(self->eng_mu_[s0]);
+                    std::unique_lock<std::mutex> l1;
+                    if (s1 != s0) l1 = std::unique_lock<std::mutex>(self->eng_mu_[s1]);
+                    sr = self->eng_.execute(cdb, data.data(), is_write ? need : 0);
+                } else if (cop == SCSI_OP_SYNCHRONIZE_CACHE) {
+                    std::vector<std::unique_lock<std::mutex>> lks;
+                    lks.reserve(IscsiTarget::kEngShards);
+                    for (auto& m : self->eng_mu_) lks.emplace_back(m);
+                    sr = self->eng_.execute(cdb, data.data(), 0);
+                } else {
+                    sr = self->eng_.execute(cdb, data.data(), 0);
+                }
             }
             rdata = (sr.status == SCSI_ST_GOOD) ? std::move(sr.data) : make_sense(sr);
             rbhs[0] = 0x21;

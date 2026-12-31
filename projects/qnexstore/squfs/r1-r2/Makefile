@@ -12,7 +12,7 @@ LIB_OBJS := $(BUILD)/squfs_crypto.o $(BUILD)/squfs_image.o $(BUILD)/squfs_wal.o 
             $(BUILD)/squfs_nfsd.o $(BUILD)/squfs_smbd.o $(BUILD)/squfs_backend.o $(BUILD)/squfs_tier.o \
             $(BUILD)/squfs_cas.o $(BUILD)/squfs_snap.o $(BUILD)/squfs_rep.o \
             $(BUILD)/squfs_failmodel.o $(BUILD)/squfs_pqc.o $(BUILD)/squfs_mtele.o \
-            $(BUILD)/squfs_spsc.o
+            $(BUILD)/squfs_spsc.o $(BUILD)/squfs_domguard.o
 BINS     := $(BUILD)/squfs $(BUILD)/squfs-probe $(BUILD)/squfs-verify $(BUILD)/squfs-target $(BUILD)/squfs-nfsd $(BUILD)/squfs-smbd
 TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $(BUILD)/test_superblock \
             $(BUILD)/test_wal_crash $(BUILD)/test_corruption $(BUILD)/test_probe \
@@ -39,7 +39,8 @@ STAGE5_OBJS  := $(BUILD)/squfs_domains.o $(BUILD)/squfs_rest.o $(BUILD)/squfs_gr
                 $(BUILD)/squfs_metrics.o $(BUILD)/squfs_csi.o $(BUILD)/squfs_llm.o
 LIB_OBJS     += $(STAGE5_OBJS)
 STAGE5_TESTS := $(BUILD)/test_domains $(BUILD)/test_rest $(BUILD)/test_grpc_stub \
-                $(BUILD)/test_metrics $(BUILD)/test_csi $(BUILD)/test_llm
+                $(BUILD)/test_metrics $(BUILD)/test_csi $(BUILD)/test_llm \
+                $(BUILD)/test_domguard
 TESTS        += $(STAGE5_TESTS)
 all: $(STAGE5_TESTS) $(BUILD)/squfs-rest
 DEPS     := $(LIB_OBJS:.o=.d) $(TESTS:=.d)
@@ -169,6 +170,42 @@ all: $(BUILD)/squfs-bench
 
 $(BUILD)/squfs-bench: src/squfs_bench_main.cpp $(LIB_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
+
+# --- Release-audit wave (squfs-autonomous-release-audit): REAL gRPC serving ---
+# side of idl/squfs.proto (ADR-123 proposal). Generated protobuf/gRPC codegen
+# is checked in under src/gen (protoc 3.21.12 + grpc_cpp_plugin 1.51.1,
+# Debian 12); regenerate with `make grpcgen` in the builder container. The
+# generated objects are compiled without -Werror (third-party codegen is not
+# warning-clean) and only the gRPC targets link grpc/protobuf libraries,
+# which the canon build image gains per RELEASE-CANON-GAP-grpc.md.
+GRPC_GEN      := $(BUILD)/gen/squfs.pb.o $(BUILD)/gen/squfs.grpc.pb.o
+GRPC_CPPFLAGS := $(shell pkg-config --cflags grpc++ protobuf 2>/dev/null)
+GRPC_LDLIBS   := $(shell pkg-config --libs grpc++ protobuf 2>/dev/null || echo -lgrpc++ -lprotobuf -lgpr -lgrpc -labsl_raw_logging_internal)
+
+all: $(BUILD)/squfs-grpcd $(BUILD)/test_grpc_e2e
+
+$(BUILD)/gen:
+	mkdir -p $(BUILD)/gen
+
+$(BUILD)/gen/%.o: src/gen/%.cc | $(BUILD)/gen
+	$(CXX) -O2 -g -std=c++17 -fPIC -Iinclude -Isrc/gen $(GRPC_CPPFLAGS) -c $< -o $@
+
+$(BUILD)/squfs_grpc_server.o: src/squfs_grpc_server.cpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(GRPC_CPPFLAGS) -Isrc/gen -c $< -o $@
+
+$(BUILD)/squfs-grpcd: src/squfs_grpc_main.cpp $(BUILD)/squfs_grpc_server.o $(GRPC_GEN) $(LIB_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(GRPC_CPPFLAGS) -Isrc/gen $< $(BUILD)/squfs_grpc_server.o $(GRPC_GEN) $(LIB_OBJS) -o $@ $(LDLIBS) $(GRPC_LDLIBS)
+
+$(BUILD)/test_grpc_e2e: tests/test_grpc_e2e.cpp $(BUILD)/squfs_grpc_server.o $(GRPC_GEN) $(LIB_OBJS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(GRPC_CPPFLAGS) -Isrc/gen $< $(BUILD)/squfs_grpc_server.o $(GRPC_GEN) $(LIB_OBJS) -o $@ $(LDLIBS) $(GRPC_LDLIBS)
+
+# Regenerate src/gen from idl/squfs.proto (needs the builder image WITH the
+# protobuf/grpc toolchain installed; the gate runs with --network=none and
+# builds from the checked-in codegen).
+.PHONY: grpcgen
+grpcgen:
+	podman run --rm -v "$$PWD:/work:Z" -w /work localhost/squfs-r1r2-builder:debian12 bash -c \
+	    "mkdir -p src/gen && protoc --cpp_out=src/gen -Iidl idl/squfs.proto && protoc --grpc_out=src/gen -Iidl --plugin=protoc-gen-grpc=\$$(which grpc_cpp_plugin) idl/squfs.proto"
 
 kmod:
 	$(MAKE) -C kmod

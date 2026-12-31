@@ -3,6 +3,7 @@
 #include "squfs_scsi.h"
 #include <atomic>
 #include <cstdint>
+#include <array>
 #include <mutex>
 #include <string>
 
@@ -66,7 +67,11 @@ private:
     IFence* fence_;
     std::string product_;
     ScsiEngine eng_;
-    std::mutex eng_mu_; // serialize CDB execution across connection threads (v1)
+    // R2 (19.12): striped execution locks by LBA — команды разных диапазонов
+    // параллельны, пересечения сериализуются; SYNC берёт все шарды по возрастанию.
+    static constexpr size_t kEngShards = 16;
+    static size_t eng_shard(uint64_t lba) { return (size_t)((lba >> 16) & (kEngShards - 1)); }
+    std::array<std::mutex, kEngShards> eng_mu_;
     std::atomic<bool> stop_ { false };
     int lfd_ = -1;
     uint16_t port_ = 0;

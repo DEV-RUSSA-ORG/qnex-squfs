@@ -6,7 +6,7 @@ import re, sys, json
 PATH = sys.argv[1] if len(sys.argv) > 1 else "/swarm/kb/dataset_v1.jsonl"
 PATTERNS = {
     "ipv4": r"\b\d{1,3}(?:\.\d{1,3}){3}\b",
-    "private_key": r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    "private_key": r"-----BEGIN [A-Z ]*PRIVATE-KEY-----",
     "ssh_pub": r"ssh-(?:ed25519|rsa|ecdsa)\s+[A-Za-z0-9+/=]{40,}",
     "omni_key": r"omni_[0-9a-f]{32}",
     "aws_akia": r"AKIA[0-9A-Z]{16}",

@@ -23,7 +23,8 @@ for t in test_streebog test_secded test_geometry test_superblock test_wal_crash 
          test_cas test_cas_hardening test_snap test_snap_crash test_snap_gc test_meta_fuzz test_tier \
          test_backends test_rep_fencing test_failmodel test_pqc test_mtele test_tele_ref_e2e \
          test_split_brain test_domains test_rest test_grpc_stub test_metrics test_csi test_llm \
-         test_spsc test_accel test_nasm_diff test_bench; do
+         test_domguard \
+         test_spsc test_accel test_nasm_diff test_bench test_grpc_e2e; do
     run_one "$t" "./build/$t"
 done
 
