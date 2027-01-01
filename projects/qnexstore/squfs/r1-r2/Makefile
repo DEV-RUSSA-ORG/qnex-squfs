@@ -22,7 +22,7 @@ TESTS    := $(BUILD)/test_streebog $(BUILD)/test_secded $(BUILD)/test_geometry $
             $(BUILD)/test_scsi_engine $(BUILD)/test_iscsi_target $(BUILD)/test_nfsd $(BUILD)/test_smbd \
             $(BUILD)/test_torus_tele $(BUILD)/test_cas $(BUILD)/test_cas_hardening $(BUILD)/test_tier \
             $(BUILD)/test_backends $(BUILD)/test_vfs_extentmap $(BUILD)/test_vfs_hash $(BUILD)/test_vfs_statfs \
-            $(BUILD)/test_snap $(BUILD)/test_snap_crash $(BUILD)/test_snap_gc $(BUILD)/test_meta_fuzz \
+            $(BUILD)/test_snap $(BUILD)/test_snap_crash $(BUILD)/test_snap_gc $(BUILD)/test_snap_data_extent $(BUILD)/test_meta_fuzz \
             $(BUILD)/test_qmem_kmod_diff $(BUILD)/test_qmem_kmod_lifecycle $(BUILD)/test_rep_fencing \
             $(BUILD)/test_failmodel $(BUILD)/test_pqc $(BUILD)/test_mtele $(BUILD)/test_tele_ref_e2e \
             $(BUILD)/test_split_brain $(BUILD)/test_spsc
