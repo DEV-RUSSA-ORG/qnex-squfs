@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0
 #pragma once
 #include "squfs_image.h"
+#include <cstdint>
 #include <functional>
+#include <vector>
 
 namespace squfs {
 
@@ -50,6 +52,12 @@ public:
     int write_snapshot_q(uint64_t quantum_offset, const uint8_t image[SQUFS_QUANTUM_BYTES]);
     int sync();
     int replay(ReplayStats* stats = nullptr);
+    // 1.0.2 (EVO-TASK-D2-ROOTCAUSE): absolute offsets of data extents seen by
+    // the last replay() scan, in any txn state (PREPARED/COMMITTED/APPLIED),
+    // collected conservatively. Fs::mount marks them in the bitmap after
+    // load_meta() so the snapshot run search never recycles raw-written
+    // user data. Empty when replay never ran (read-only mounts).
+    const std::vector<uint64_t>& replay_data_extents() const { return data_extents_; }
     int read_quantum(uint64_t offset, uint8_t out[SQUFS_QUANTUM_BYTES]);
 
     uint64_t acked_txns() const { return acked_txns_; }
@@ -71,6 +79,7 @@ private:
     uint32_t cursor_ = 0;
     bool scanned_ = false;
     uint64_t acked_txns_ = 0;
+    std::vector<uint64_t> data_extents_; // last replay scan (D2, 1.0.2)
 };
 
 } // namespace squfs
