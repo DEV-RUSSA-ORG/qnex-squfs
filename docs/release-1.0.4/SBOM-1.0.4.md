@@ -24,6 +24,7 @@
 | полигон | `polygon/scripts/` | `node-s-*.sh` (переименование скриптов контура; поведение прежнее) |
 | релизные артефакты | `docs/release-1.0.4/` | CHANGELOG, SBOM, sha256-манифест; манифесты 1.0.0–1.0.3 пересобраны под корень |
 | лицензия | `LICENSE` | GPL-3.0 (соответствует SPDX-заголовкам исходников) |
+| релиз-процесс | `Makefile`, `tests/run-tsan.sh`, `tests/run-isolated.sh` | постоянный TSan-гейт: `test_snap_data_extent` в обязательном контуре (10 -> 11 таргетов); kmod вне TSan-гейта (kernel-контур, host-сборка) |
 
 Формат на диске, ABI, kernel-модули и userland-core — без изменений.
 

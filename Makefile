@@ -67,6 +67,9 @@ TSAN_TESTS    := $(TSAN_BUILD)/test_cas_hardening $(TSAN_BUILD)/test_iscsi_targe
 # task d: the metrics registry is shared across the server's connection
 # threads -> TSan contour target as well.
 TSAN_TESTS    += $(TSAN_BUILD)/test_rest $(TSAN_BUILD)/test_metrics
+# Patch-release rule (1.0.4): delta regression tests join the mandatory
+# TSan contour (precedent: test_snap_data_extent, clean on 1.0.2/1.0.3).
+TSAN_TESTS    += $(TSAN_BUILD)/test_snap_data_extent
 DEPS         += $(TSAN_LIB_OBJS:.o=.d)
 
 .PHONY: all clean test kmod tsan

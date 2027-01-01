@@ -37,6 +37,10 @@ podman run --rm --network=none -v "$PWD:/work:Z" -w /work "$IMAGE" bash -c '
 
 # --- TSan contour (ADR-117): data-race detector over multithreaded targets.
 # ON by default; RUN_TSAN=0 disables. A hard failure of this stage fails the gate.
+# Scope note (1.0.4): the TSan stage is in-container and covers host-side/userland
+# targets ONLY. kmod code is not TSan-instrumented here (kernel contour): the kmod
+# stage above only builds in-container against linux-headers; kmod deltas are
+# verified host-side under kernel sources — they stay outside this gate by design.
 if [ "${RUN_TSAN:-1}" = "1" ]; then
     echo "=== TSAN STAGE (ADR-117) ===" | tee -a "$LOG_TMP"
     ./tests/run-tsan.sh 2>&1 | tee -a "$LOG_TMP"
