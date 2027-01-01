@@ -77,6 +77,17 @@ int Bitmap::export_quantum(uint32_t qidx, uint8_t out[SQUFS_QUANTUM_BYTES]) cons
     return 0;
 }
 
+int Bitmap::set(uint64_t idx) {
+    if (idx >= capacity_) return -EINVAL;
+    const uint64_t byte = idx / 8;
+    const uint8_t bit = static_cast<uint8_t>(1u << (idx % 8));
+    if ((bits_[byte] & bit) == 0) {
+        bits_[byte] |= bit;
+        ++used_;
+    }
+    return 0;
+}
+
 int Bitmap::alloc(uint64_t& idx) {
     if (bits_.empty()) return -EINVAL;
     for (uint64_t e = 0; e < capacity_; ++e) {

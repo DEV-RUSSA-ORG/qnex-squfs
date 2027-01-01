@@ -50,6 +50,25 @@ int Fs::mount() {
 
     if (load_meta() != 0) return -EIO;
 
+    // 1.0.2 (EVO-TASK-D2-ROOTCAUSE): raw data extents journaled by the WAL
+    // (`squfs write` drives WalEngine directly and never consults the Fs
+    // allocator) are invisible to the on-disk bitmap, so the snapshot
+    // payload run search used to recycle live user data and the next raw
+    // write epoch overwrote the manifest (QNXSNP01) -> -EIO on every
+    // snapshot op after remount. Replay above (writable mounts) already
+    // scanned every slot header in any state, and bm_ is populated just
+    // above: mark those extents now. The mark is session-only (Bitmap::set
+    // does not dirty quanta); replay re-derives it on every mount, so the
+    // invariant holds without a format change and freed snapshot payload
+    // runs stay reclaimable.
+    for (const uint64_t off : wal_.replay_data_extents()) {
+        if (off < data_off_ || (off % SQUFS_EXTENT_BYTES) != 0 ||
+            off + SQUFS_EXTENT_BYTES > img_.info().sb.total_bytes)
+            continue;
+        const uint64_t e = (off - data_off_) / SQUFS_EXTENT_BYTES;
+        if (e < ext_capacity_) bm_.set(e);
+    }
+
     const InodeV1* root = itab_.get(SQUFS_INO_ROOT);
     if (!root || root->state != 1 || (root->mode & S_IFMT) != S_IFDIR ||
         root->extent_count == 0 || root->extents[0] >= ext_capacity_ ||

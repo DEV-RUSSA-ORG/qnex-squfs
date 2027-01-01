@@ -210,6 +210,7 @@ int WalEngine::sync() {
 int WalEngine::replay(ReplayStats* stats) {
     if (!img_.writable()) return -EPERM;
     ReplayStats local{};
+    data_extents_.clear();
     std::vector<std::pair<WalTxnHeaderV1, uint64_t>> committed;
     uint64_t max_seq = 0;
     uint32_t max_slot = 0;
@@ -229,6 +230,11 @@ int WalEngine::replay(ReplayStats* stats) {
             std::fprintf(stderr, "squfs: secded: repaired single-bit error in WAL header at offset %llu\n",
                          static_cast<unsigned long long>(hdr_off));
         }
+        // 1.0.2 (EVO-TASK-D2-ROOTCAUSE): remember the data extent of every
+        // WAL_TYPE_DATA record in any state; Fs::mount turns this into
+        // bitmap marks so snapshot payload allocation skips live data.
+        if (hdr.type == WAL_TYPE_DATA)
+            data_extents_.push_back(hdr.extent_offset);
         if (hdr.seq >= max_seq) {
             max_seq = hdr.seq;
             max_slot = s;
