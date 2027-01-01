@@ -27,4 +27,3 @@ Increments 01–03 built the 8 KiB/64 KiB geometry, the WAL with idempotent repl
 Rolling namespace operations back to non-journaled updates is prohibited by the same canon (Invariant 1) as for data; reverting rev1 → rev0 on an existing volume is impossible without recreating the image.
 
 ---
-[KUZNETS] · [ZASLON]

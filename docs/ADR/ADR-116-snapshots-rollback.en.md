@@ -27,4 +27,3 @@ Increments 01–05 built the 8K/64K geometry, idempotent-replay WAL, rev1 metada
 Disabling snapshots: deleting the chain (`snapshot rm` each) returns the volume to rev1 without snapshot slots; the anchor quanta stay occupied (negligible). No backward compatibility for snapshot-bearing volumes below this code.
 
 ---
-[КУЗНЕЦ] · [ЗАСЛОН]

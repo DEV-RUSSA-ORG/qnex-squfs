@@ -1,10 +1,10 @@
 # CHANGELOG SQUFS 1.0.2
 
 - **Дата релиза:** 2027-01-01
-- **База:** squfs-1.0.1 (тег squfs-1.0.1 -> 80a2ed6) — патч-релиз по карточке EVO-TASK-D2-ROOTCAUSE
-- **Волна:** REL-1.0.2-2027-01-01 (КУЗНЕЦ, devpc000; нагрузка ai.lan)
+- **База:** squfs-1.0.1 (тег squfs-1.0.1 -> 80a2ed6) — патч-релиз по карточке D2-ROOTCAUSE
+- **Волна:** REL-1.0.2-2027-01-01 (оркестрация devpc000; нагрузка ai.lan)
 - **Состав 1.0.2:**
-  - **D2-фикс (EVO-TASK-D2-ROOTCAUSE, major, regression):** `squfs write` журналирует
+  - **D2-фикс (D2-ROOTCAUSE, major, regression):** `squfs write` журналирует
     data-кванты через WalEngine напрямую и не отмечает data-экстенты в битмапе Fs.
     `Fs::snapshot_create` искал contiguous run под payload снапшота только по bm_
     и размещал манифест (QNXSNP01) на живом data-экстенте с пользовательскими
@@ -29,10 +29,10 @@
   открытый вопрос за АРХИТЕКТОРОМ; поведение в 1.0.2 намеренно не менялось.
 - **Гейты патч-релиза:** чистая сборка, unit 57/57, NASM-DIFF, регрессия 5/5 -> 0/5,
   идемпотентность rollback, qmem/pqc selftest, crash/failnode регрессии, bench —
-  см. отчёт /swarm/queue/reports/release-1.0.2-2027-01-01.md (лог /tmp/squfs-rel102-gate.log).
+  см. отчёт внутренний отчёт релизной волны 1.0.2 (лог /tmp/squfs-rel102-gate.log).
 - **SBOM:** SBOM-1.0.2.md + SBOM-1.0.2.sha256 (тот же охват исходников, что 1.0.1;
   версия продукта 1.0.2, тег squfs-1.0.2).
 - **Наследие открытых пунктов (без изменений):** переизмерение нормы 46 МБ/с
   на выделенном контуре; флак test_bench; kmod-версия в ISO (integration vs
   релизные kmod squfs-rel); TSan-контур на дельте не гонялся (RUN_TSAN=0, прецедент
-  1.0.1); GitHub push — токен у ШТУРМАНА (devpc000).
+  1.0.1); GitHub push — токен у координатора релиза (devpc000).

@@ -54,4 +54,3 @@ No new sections were required in qtafs-golden.json: the pair/unpair pair anchors
 The modules do not intersect on-disk formats; rollback = deleting the wave's files from the Makefile. The dispatcher falls back to the "c" plugin under any anomaly (self-check); filesystem behaviour is unchanged.
 
 ---
-[КУЗНЕЦ] · [ЗАСЛОН]

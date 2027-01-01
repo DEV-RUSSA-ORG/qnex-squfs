@@ -1,6 +1,6 @@
 # ADR-112 — NFSv3 userspace-сервер `squfs-nfsd`: Front-End таргета полигона (ЭТАП 3, часть 2)
 
-- **Дата:** 2026-12-17 · **Статус:** ACCEPTED · **Ветка:** `squfs-autonomous-nfs` (agent-28)
+- **Дата:** 2026-12-17 · **Статус:** ACCEPTED · **Ветка:** `squfs-autonomous-nfs` 
 - **Нормативная база:** `SQUFS-CANON-v1.ru.md` (G.1 — внешний интерфейс/Front-End; A.4 — Стрибог внутри контура), know-how QTAFS §1 («внешние клиенты — только Front-End шлюзы»), матрица наследования qtafs (Nfs3Server `qnexstor.cpp:1276-1785`, гейт M5)
 
 ## 1. Контекст
@@ -63,4 +63,3 @@ class IExportFs {  // все методы: 0 или -errno
 5. `flush()` должен гарантировать канон-инвариант «WAL → flush/fsync → ACK» (инвариант 1): для squfs-бэкенда — проброс коммита WAL-транзакции.
 
 ---
-[КУЗНЕЦ] · [ЗАСЛОН]

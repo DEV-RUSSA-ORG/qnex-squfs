@@ -1,6 +1,6 @@
 # SQUFS R1–R2 · Инкремент 01 · Матрица трассируемости «канон → ADR → код → тест»
 
-Все пути указаны относительно `projects/qnexstore/squfs/r1-r2/`. Статус всех строк — **PASS** (прогон 16.12.2026, Podman `debian:12-slim`).
+Все пути указаны относительно корня репозитория. Статус всех строк — **PASS** (прогон 16.12.2026, Podman `debian:12-slim`).
 
 | Пункт канона / приказа | Требование | ADR | Компонент / код | Тест | Результат |
 |---|---|---|---|---|---|
@@ -25,4 +25,3 @@
 | Инвариант 3 (разд. 9) | Recovery/verify/probe работают без LLM, внешнего API, KMS, GPU и лицензионного сервера | ADR-105 | `src/squfs_verify.cpp`, `src/squfs_probe.cpp`, `tests/run-isolated.sh` (`--network=none`) | Прогон в контейнере без сети | PASS |
 | Инвариант 5 (разд. 9) | Запрет `git push`, GitHub, релизов; защита `/home/sme/Downloads/qtafs-backup-seclock000/` | — | Локальный worktree `/home/sme/squfs-wt` | Контроль `git status`, отсутствие сетевых операций с Git | PASS |
 
--[ШТУРМАН] [ЗАСЛОН]

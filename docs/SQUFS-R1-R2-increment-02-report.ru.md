@@ -2,7 +2,7 @@
 
 - **Дата:** 2026-12-16 · **Исполнитель ВМ:** `ai.lan` (одна одноразовая QEMU-ВМ) · **Оркестратор:** `devpc000`
 - **Ветка:** `squfs-r1-r2-increment-02` · **Базовый commit:** `e0a36ac2739446b5e8853130e5242180b09e7718`
-- **Каталог в ветке:** `projects/qnexstore/squfs/r1-r2/`
+- **Каталог в ветке:** корень репозитория
 - **Статус:** инкремент R1–R2-02 завершён; все тесты в ВМ и регрессия инкремента 01 PASS; ВМ и overlay удалены; выполнен СТОП.
 
 ---
@@ -12,7 +12,7 @@
 До создания ветки инкремента 02 подтверждено:
 1) ветка `squfs-r1-r2-increment-01` указывает на `e0a36ac2739446b5e8853130e5242180b09e7718`;
 2) рабочее дерево `/home/sme/squfs-wt` чистое (`git status --short --untracked-files=all` пуст до и после прогона);
-3) все 4 отчёта, матрица трассируемости и полный `test-output.log` присутствуют в ветке, `/swarm/projects/qnexstore/squfs/r1-r2/docs/` и `/home/sme/Downloads/OLD DATA/SQUFS/`;
+3) все 4 отчёта, матрица трассируемости и полный `test-output.log` присутствуют в ветке, `docs/` и `/home/sme/Downloads/OLD DATA/SQUFS/`;
 4) повторный изолированный прогон инкремента 01 дал **11/11 PASS, 0 FAIL**;
 5) после проверки создана ветка `squfs-r1-r2-increment-02` от `e0a36ac`. Расхождений со сводкой не выявлено.
 
@@ -27,7 +27,7 @@
    - DKMS не устанавливался, конфигурация ядра и `/boot` хоста `ai.lan` не изменялись, модуль в ядро хоста не загружался;
    - ядро ВМ `6.1.0-50-amd64` (`vmlinuz` + `config` + 9 модулей `.ko`) и `busybox` извлекались из официальных `.deb` Debian 12 в пользовательский каталог `/mnt/array/qnex/squfs-r1r2-02/` без `sudo` и установки пакетов в систему;
    - исходный код передавался по SSH (`tar` поверх SSH), а не через общие папки с ВМ.
-4. **Существующие ВМ и узлы:** работавшие на `ai.lan` ВМ `vos-c0..c2` другого окна не затрагивались; `swarm000`, `seclock000`, гости QNEX vOS и архив `/home/sme/Downloads/qtafs-backup-seclock000/` не использовались.
+4. **Существующие ВМ и узлы:** работавшие на `ai.lan` ВМ `vos-c0..c2` другого окна не затрагивались; `node-s`, `seclock000`, гости QNEX vOS и архив `/home/sme/Downloads/qtafs-backup-seclock000/` не использовались.
 5. **Удаление:** после экспорта журналов модуль выгружен (`poweroff`), ВМ завершена, каталог `/mnt/array/qnex/squfs-r1r2-02` вместе с qcow2, initramfs, rootfs и распакованными `.deb` **полностью удалён** (`VM-AND-OVERLAY-DELETED`). Пост-проверка на `ai.lan`: каталог отсутствует, процесса ВМ нет, `/dev/qnex` и модуля `qnex` в хосте нет, ядро хоста `6.8.0-155-generic` неизменно.
 
 ---
@@ -102,7 +102,7 @@
 - **Новые файлы:** `kmod/qnex.c`, `tests/test_qnex_kernel.cpp`, `vm/{fetch-debs,prepare-vm,run-vm,orchestrate}.sh`, `vm/init.sh`, `docs/ADR/ADR-107-kernel-data-path-epoch.{ru,en}.md`, 4 отчёта R1–R2-02, `SQUFS-R1-R2-increment-02-test-output.log`, сырые журналы `docs/vm-logs/`.
 - **Изменённые файлы:** `include/qnex_uapi_v1.h`, `include/qnex_abi.h`, `src/qnex_abi.cpp`, `include/squfs_image.h`, `src/squfs_image.cpp`, `include/squfs_verify.h`, `src/squfs_verify.cpp`, `src/squfs_cli.cpp`, `kmod/Makefile`, `Makefile`, `docs/QNEX-UAPI-ABI.{ru,en}.md`, `docs/README.{ru,en}.md`.
 
-Точная статистика `git diff --stat e0a36ac..HEAD` и хэш итогового коммита приведены в финальном сообщении Повелителю Роя. `git push` и публикация не выполнялись.
+Точная статистика `git diff --stat e0a36ac..HEAD` и хэш итогового коммита приведены в финальном сообщении архитектурному комитету. `git push` и публикация не выполнялись.
 
 ---
 
@@ -114,4 +114,3 @@
 4. **Модель сброса питания:** SysRq-reset эмулирует мгновенную перезагрузку ВМ; QEMU `cache=writeback` на хосте сбрасывается через `blkdev_issue_flush`, однако физический отказ питания хоста/NVMe в данном инкременте не моделировался.
 5. **Без заявлений о производительности:** тесты на ramdisk/loop/virtio носят исключительно функциональный характер; production readiness не заявляется.
 
--[ШТУРМАН] [КУЗНЕЦ] [ЗАСЛОН]

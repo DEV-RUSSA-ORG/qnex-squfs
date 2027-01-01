@@ -51,4 +51,3 @@ In Increment R1–R2-02, the stock Debian `6.1.0-50-amd64` kernel lacked KASAN, 
 Branch `squfs-r1-r2-increment-03` is isolated; rollback is deleting the branch/worktree and `/mnt/array/qnex/squfs-r1r2-03` on `ai.lan`.
 
 ---
-[KUZNETS] · [ZASLON]

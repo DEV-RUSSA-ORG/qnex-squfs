@@ -45,4 +45,3 @@ All randomness enters through explicit 32-byte seeds; fencing clocks are explici
 The wave's modules do not intersect the r2-r6 base contour; rollback is removing the wave's files from the Makefile. No on-disk SQUFS01 formats changed (new epoch/manifest files live outside SQUFS01 images).
 
 ---
-[КУЗНЕЦ] · [ЗАСЛОН]

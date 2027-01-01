@@ -51,7 +51,7 @@ int main() {
     const std::string dir = make_temp_dir("csi");
     const std::string bad_dir = dir + "/no-such-root";
     {
-        CsiAdapter ad(dir, "creep-test");
+        CsiAdapter ad(dir, "node-test");
         // ---- Identity ------------------------------------------------------
         CsiPluginInfo info;
         CHECK(ad.get_plugin_info({}, info).is_ok());
@@ -256,7 +256,7 @@ int main() {
         // ---- Node info/caps ------------------------------------------------------
         CsiNodeGetInfoResponse ni;
         CHECK(ad.node_get_info({}, ni).is_ok());
-        CHECK(ni.node_id == "creep-test");
+        CHECK(ni.node_id == "node-test");
         CHECK(ni.max_volumes_per_node == 64);
         CsiNodeGetCapabilitiesResponse nc;
         CHECK(ad.node_get_capabilities({}, nc).is_ok());
@@ -279,8 +279,8 @@ int main() {
             st = ad.node_get_volume_stats(CsiNodeGetVolumeStatsRequest{"ghost", ""}, sr);
             CHECK(st.code == CsiCode::NotFound);
         }
-        CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-k", "creep-test", false}).is_ok());
-        CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-k", "creep-test", false}).is_ok());
+        CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-k", "node-test", false}).is_ok());
+        CHECK(ad.controller_publish_volume(CsiControllerPublishVolumeRequest{"vol-k", "node-test", false}).is_ok());
         CHECK(ad.attached_count("vol-k") == 1);
         const std::string k_stage = dir + "/stage/vol-k";
         const std::string k_target = dir + "/targets/vol-k";
@@ -325,8 +325,8 @@ int main() {
         CHECK(ad.node_unstage_volume(CsiNodeUnstageVolumeRequest{"vol-k", k_stage}).is_ok());
         CHECK(ad.node_unstage_volume(CsiNodeUnstageVolumeRequest{"vol-k", k_stage}).is_ok());
         CHECK(ad.staged_count("vol-k") == 0);
-        CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-k", "creep-test"}).is_ok());
-        CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-k", "creep-test"}).is_ok());
+        CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-k", "node-test"}).is_ok());
+        CHECK(ad.controller_unpublish_volume(CsiControllerUnpublishVolumeRequest{"vol-k", "node-test"}).is_ok());
         CHECK(ad.attached_count("vol-k") == 0);
         CHECK(ad.delete_volume(CsiDeleteVolumeRequest{"vol-k"}).is_ok());
         CHECK(ad.delete_volume(CsiDeleteVolumeRequest{"vol-k"}).is_ok()); // idempotent

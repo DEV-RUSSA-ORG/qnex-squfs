@@ -1,6 +1,6 @@
 # SQUFS R1–R2 · Инкремент 05 (ЭТАП 1.Б) · Матрица трассируемости «канон → ADR → код → тест»
 
-Пути указаны относительно `projects/qnexstore/squfs/r1-r2/`. Сырые доказательства ВМ-прогона —
+Пути указаны относительно корня репозитория. Сырые доказательства ВМ-прогона —
 в `docs/vm-logs/vfs-ro/` (serial.log с обеими загрузками, kernel-config, versions.txt, qemu-version.txt);
 изолированный прогон user-space — как в инкременте 04 (`docs/SQUFS-R1-R2-increment-04-test-output.log`,
 наборы не менялись, 18/18 PASS повторён на этом дереве).
@@ -24,4 +24,3 @@
 | п. 5 | Makefile: kmod-цель squfs_vfs_ro.ko, не ломая существующие | — | `kmod/Makefile` (`obj-m += squfs_vfs_ro.o`), корневой `Makefile` (TESTS += 3 утилиты) | изолированная сборка: `LD [M] squfs_vfs_ro.ko` чисто; qnex.ko/qnex_skel.ko без изменений | PASS |
 | границы | Не трогать крипто-ядро/WAL/ABI/qnex.c/геометрию/user-space src; модули только в ВМ; ВМ удалена | канон A,1; A,2 | `git diff 0795d60..HEAD --stat`; cleanup-orchestrator | host-check: `/dev/qnex` отсутствует, `lsmod | grep ^qnex` пусто; `work-vfs` удалён | PASS |
 
--[ШТУРМАН] [ЗАСЛОН]

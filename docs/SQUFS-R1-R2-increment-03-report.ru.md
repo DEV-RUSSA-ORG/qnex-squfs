@@ -82,7 +82,6 @@
 5. Производительность на ramdisk/loop/qcow2 не измерялась и не заявляется. Production readiness и поддержка непроверенных ОС не заявляются.
 
 ## 5. Очистка ресурсов и неизменность хоста
-После экспорта журналов автоматически удалены: одноразовая ВМ, `selftest.qcow2` и `data.qcow2`, `/mnt/array/qnex/squfs-r1r2-03` (включая дерево сборки ядра), `/mnt/array/qnex/squfs-r1r2-03-kcache`, временные образы `localhost/squfs-r1r2-kernel-builder:debian12` и `localhost/squfs-r1r2-vm-builder:debian12`. Ядро хоста `ai.lan` (`6.8.0-155-generic`), `/dev`, модули хоста, ВМ `vos-c0..c2`, архив `/home/sme/Downloads/qtafs-backup-seclock000/` и узлы `swarm000`/`seclock000`/QNEX vOS не изменялись. `git push` и публикация релизов не выполнялись.
+После экспорта журналов автоматически удалены: одноразовая ВМ, `selftest.qcow2` и `data.qcow2`, `/mnt/array/qnex/squfs-r1r2-03` (включая дерево сборки ядра), `/mnt/array/qnex/squfs-r1r2-03-kcache`, временные образы `localhost/squfs-r1r2-kernel-builder:debian12` и `localhost/squfs-r1r2-vm-builder:debian12`. Ядро хоста `ai.lan` (`6.8.0-155-generic`), `/dev`, модули хоста, ВМ `vos-c0..c2`, архив `/home/sme/Downloads/qtafs-backup-seclock000/` и узлы `node-s`/`seclock000`/QNEX vOS не изменялись. `git push` и публикация релизов не выполнялись.
 
 ---
-[КУЗНЕЦ] · [ЗАСЛОН]

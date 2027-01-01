@@ -25,7 +25,7 @@ public:
     int alloc(uint64_t& idx); // first-fit; -ENOSPC when capacity exhausted
     // Idempotent mark of one extent as used WITHOUT dirtying its quantum:
     // the mark stays session-only and is never persisted by commit().
-    // 1.0.2 (EVO-TASK-D2-ROOTCAUSE): Fs::mount uses this to make raw WAL
+    // 1.0.2 (D2-ROOTCAUSE): Fs::mount uses this to make raw WAL
     // data extents visible to the allocator after replay.
     int set(uint64_t idx); // 0 = marked (or already used); -EINVAL out of range
     // Allocate a specific run [start, start+count) of currently free extents

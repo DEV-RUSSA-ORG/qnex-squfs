@@ -29,4 +29,3 @@
 Falling back to user-space write-through without WAL is prohibited by the canon.
 
 ---
-[KUZNETS] · [ZASLON]

@@ -1,12 +1,12 @@
 #!/bin/bash
-# polygon contour (stage7) — persistent launcher for swarm000.
+# polygon contour (stage7) — persistent launcher for node-s.
 # Self-reexecs into a user namespace (map root + new mount ns), detached from
 # the calling session (setsid + nohup) so the contour survives ssh logout.
-# Usage: swarm000-enter.sh [start|stop|status]
+# Usage: node-s-enter.sh [start|stop|status]
 set -u
 CMD=${1:-start}
 RUN=$HOME/squfs-stage7/run
-BODY=$HOME/squfs-stage7/scripts/swarm000-contour.sh
+BODY=$HOME/squfs-stage7/scripts/node-s-contour.sh
 case "$CMD" in
   start)
     if [ -f "$RUN/contour.pid" ] && kill -0 "$(cat "$RUN/contour.pid")" 2>/dev/null; then

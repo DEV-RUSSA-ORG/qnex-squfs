@@ -25,4 +25,3 @@ Stage 4, part 1: port the reference-teleportation core from qtafs (`kernel/qnex-
 - QTR1 extension (manifest fields) — only via a new schema version (schema=2); keep deserializer compatibility.
 
 ---
-[KUZNETS] · [ZASLON]

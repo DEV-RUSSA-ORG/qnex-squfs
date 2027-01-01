@@ -48,4 +48,3 @@ A minimal in-test hand-rolled SMB2 client (NBSS framing, header codec, NTLMSSP a
 Same contract as ADR-112 §5 — implement `IExportFs` over the SQUFS FS layer; `file_id` = object key/ino with a real generation; `flush()` must guarantee the WAL → flush/fsync → ACK invariant. Nothing in the SMB codec depends on the backend.
 
 ---
-[KUZNETS] · [ZASLON]

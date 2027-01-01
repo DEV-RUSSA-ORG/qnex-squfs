@@ -1,6 +1,6 @@
 # SQUFS R1–R2 · Инкремент 03 · Матрица трассируемости «канон → ADR → код → тест»
 
-Пути указаны относительно `projects/qnexstore/squfs/r1-r2/`. Полные сырые доказательства — в `docs/SQUFS-R1-R2-increment-03-test-output.log` и `docs/vm-logs/`.
+Пути указаны относительно корня репозитория. Полные сырые доказательства — в `docs/SQUFS-R1-R2-increment-03-test-output.log` и `docs/vm-logs/`.
 
 | Пункт приказа / канона | Требование | ADR | Компонент / код | Тест / доказательство | Результат |
 |---|---|---|---|---|---|
@@ -21,6 +21,5 @@
 | п. 4.3 | После каждого reset проверять kernel log на KASAN/UBSAN/lockdep/BUG/Oops/WARNING/Call Trace | ADR-108 | `vm/run-vm.sh` (полный аудит `serial.log`), `vm/init.sh` (`dmesg` финальной загрузки) | `QNEX_DMESG_CLEAN`, `FULL-SERIAL-LOG-CLEAN` (0 совпадений по всем 25 загрузкам) | PASS |
 | п. 4.4 | 10 циклов `rmmod/insmod`, повтор сценария reset после ACK из 02, регрессии 01 и 02 | ADR-107, ADR-108 | `vm/init.sh` (Фаза C), `tests/test_wal_vm.cpp` (`fp=4`), `tests/run-isolated.sh` | `serial.log` строка 565; `fp=4` 3/3 PASS; регрессия 01 — 11/11 PASS | PASS |
 | п. 5 | Обработка дефектов без маскировки проверок; дефекты целостности/памяти/синхронизации блокируют завершение | ADR-108 | Только правки harness/конфига ВМ; `kmod/qnex.c` и `src/squfs_wal.cpp` не менялись | Разд. 6 `test-report`; нерешённых дефектов нет | PASS |
-| п. 4 / 6 | Запреты: не трогать qtafs, архив seclock000, swarm000/seclock000/vOS; без VFS/CAS/NASM/DMA/PQC/LLM; без push и performance-заявлений; RU/EN документация | — | Оркестрация только `devpc000` ↔ `ai.lan`; `docs/ADR/ADR-108-*`, `README.*`, `QNEX-UAPI-ABI.*`, `SQUFS-R1-R2-increment-03-*` | Журнал команд, `git status`, README разд. 8 | PASS |
+| п. 4 / 6 | Запреты: не трогать qtafs, архив seclock000, node-s/seclock000/vOS; без VFS/CAS/NASM/DMA/PQC/LLM; без push и performance-заявлений; RU/EN документация | — | Оркестрация только `devpc000` ↔ `ai.lan`; `docs/ADR/ADR-108-*`, `README.*`, `QNEX-UAPI-ABI.*`, `SQUFS-R1-R2-increment-03-*` | Журнал команд, `git status`, README разд. 8 | PASS |
 
--[ШТУРМАН] [ЗАСЛОН]

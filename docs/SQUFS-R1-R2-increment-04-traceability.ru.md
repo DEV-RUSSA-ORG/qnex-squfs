@@ -1,6 +1,6 @@
 # SQUFS R1–R2 · Инкремент 04 · Матрица трассируемости «канон → ADR → код → тест»
 
-Пути указаны относительно `projects/qnexstore/squfs/r1-r2/`. Полные сырые доказательства — в
+Пути указаны относительно корня репозитория. Полные сырые доказательства — в
 `docs/SQUFS-R1-R2-increment-04-test-output.log` (изолированный прогон `tests/run-isolated.sh` на `ai.lan`).
 
 | Пункт задания / канона | Требование | ADR | Компонент / код | Тест / доказательство | Результат |
@@ -20,4 +20,3 @@
 | п. 5 | Документы: ADR-109, SQUFS01-FORMAT ru/en, отчёты, матрица | — | `docs/ADR/ADR-109-metadata-rev1.{ru,en}.md`, `docs/SQUFS01-FORMAT.{ru,en}.md` (§1–10), `docs/SQUFS-R1-R2-increment-04-{report,test-report}.ru.md`, настоящий файл | синхронная RU/EN пара, ссылки код ↔ тест ↔ ADR | PASS |
 | границы | Не трогать kmod/qnex.c; геометрия и крипто-ядро неизменны; kvolinit остаётся rev0 (ЭТАП 1.B) | ADR-109 п. 2.8 | diff инкремента: `kmod/` не менялся; `SQUFS_QUANTUM_BYTES/EXTENT_BYTES`, `squfs_crypto.cpp` без изменений; `init_superblocks` rev0 | `git diff 59efdc7..HEAD --stat`, прогон `test_qnex_kernel`-совместимости заголовков (сборка в изолированном прогоне) | PASS |
 
--[ШТУРМАН] [ЗАСЛОН]

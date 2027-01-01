@@ -1,6 +1,6 @@
 # SQUFS R1–R2 · Инкремент 02 · Матрица трассируемости «канон → ADR → код → тест»
 
-Пути указаны относительно `projects/qnexstore/squfs/r1-r2/`. Полные сырые доказательства — в `docs/SQUFS-R1-R2-increment-02-test-output.log` и `docs/vm-logs/`.
+Пути указаны относительно корня репозитория. Полные сырые доказательства — в `docs/SQUFS-R1-R2-increment-02-test-output.log` и `docs/vm-logs/`.
 
 | Пункт приказа / канона | Требование | ADR | Компонент / код | Тест / доказательство | Результат |
 |---|---|---|---|---|---|
@@ -18,7 +18,6 @@
 | п. 3.5 / ADR-105 | Read-only verify не изменяет образ | ADR-105 | `src/squfs_verify.cpp` (`open_qnex_block(..., rw=false)`), `kmod/qnex.c` (READ без владения) | Фаза B (`verify --via-qnex`), Boot #2 `verify` до/после | PASS |
 | п. 3.5 | KASAN, UBSAN, lockdep и debug checks в ВМ; при недоступности — указать причину | ADR-107 | `/boot/config-6.1.0-50-amd64` (`# CONFIG_KASAN/UBSAN/PROVE_LOCKING is not set`), boot-флаги `slub_debug=FZPU page_poison=1 init_on_alloc=1 panic_on_warn=1 oops=panic` | Serial-лог строки 397–410; отчёт тестирования разд. 5 | PASS (доступные включены, недоступные зафиксированы) |
 | п. 3.5 | Отсутствие новых kernel oops, BUG, WARNING, утечек и зависаний модуля | ADR-107 | `kmod/qnex.c` (баланс `alloc_pages_exact`/`free_pages_exact`, `blkdev_get/put`, `kfree`) | Полный скан `serial.log` обеих загрузок: 0 совпадений; 10× rmmod/insmod | PASS |
-| п. 4 | Запреты: не трогать тома qtafs, архив seclock000, swarm000/seclock000/vOS; без mkfs/mount на хосте; без performance-заявлений; без push | — | Оркестрация только `devpc000` ↔ `ai.lan` | Журнал команд; `git status`; README разд. 7 | PASS |
+| п. 4 | Запреты: не трогать тома qtafs, архив seclock000, node-s/seclock000/vOS; без mkfs/mount на хосте; без performance-заявлений; без push | — | Оркестрация только `devpc000` ↔ `ai.lan` | Журнал команд; `git status`; README разд. 7 | PASS |
 | п. 6 | RU/EN документация и 5 итоговых файлов соответствуют коду | ADR-107 | `docs/ADR/ADR-107-*.{ru,en}.md`, `docs/QNEX-UAPI-ABI.{ru,en}.md`, `docs/README.{ru,en}.md`, `docs/SQUFS-R1-R2-increment-02-*` | Сверка с `include/qnex_uapi_v1.h`, `kmod/qnex.c`, `vm/` | PASS |
 
--[ШТУРМАН] [ЗАСЛОН]

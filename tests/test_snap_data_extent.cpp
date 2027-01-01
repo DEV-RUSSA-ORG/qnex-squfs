@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-// Regression 1.0.2 (EVO-TASK-D2-ROOTCAUSE): raw WAL data extents must be
+// Regression 1.0.2 (D2-ROOTCAUSE): raw WAL data extents must be
 // visible to the Fs allocator. `squfs write` journals data extents through
 // WalEngine directly and never marks them in the Fs bitmap, so after a remount
 // Fs::snapshot_create used to place the snapshot payload run onto live user

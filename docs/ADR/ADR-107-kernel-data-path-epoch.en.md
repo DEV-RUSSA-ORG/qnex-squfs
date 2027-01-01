@@ -47,4 +47,3 @@ SCSI/SATA (`sd`), NVMe, device-mapper, md, iSCSI, FC, USB, regular files, and ch
 Branch `squfs-r1-r2-increment-02` is isolated; the module and VM were deleted after log export.
 
 ---
-[KUZNETS] · [ZASLON]

@@ -51,4 +51,3 @@
 Ветка `squfs-r1-r2-increment-03` изолирована; откат — удаление ветки/worktree и каталога `/mnt/array/qnex/squfs-r1r2-03` на `ai.lan`.
 
 ---
-[КУЗНЕЦ] · [ЗАСЛОН]

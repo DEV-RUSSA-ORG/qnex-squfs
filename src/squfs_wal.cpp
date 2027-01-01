@@ -230,7 +230,7 @@ int WalEngine::replay(ReplayStats* stats) {
             std::fprintf(stderr, "squfs: secded: repaired single-bit error in WAL header at offset %llu\n",
                          static_cast<unsigned long long>(hdr_off));
         }
-        // 1.0.2 (EVO-TASK-D2-ROOTCAUSE): remember the data extent of every
+        // 1.0.2 (D2-ROOTCAUSE): remember the data extent of every
         // WAL_TYPE_DATA record in any state; Fs::mount turns this into
         // bitmap marks so snapshot payload allocation skips live data.
         if (hdr.type == WAL_TYPE_DATA)

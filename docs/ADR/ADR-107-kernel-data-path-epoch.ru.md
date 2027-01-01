@@ -47,4 +47,3 @@ SCSI/SATA (`sd`), NVMe, device-mapper, md, iSCSI, FC, USB, регулярные 
 Ветка `squfs-r1-r2-increment-02` изолирована; модуль и ВМ удалены после экспорта журналов.
 
 ---
-[КУЗНЕЦ] · [ЗАСЛОН]

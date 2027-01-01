@@ -93,7 +93,7 @@ $(BUILD)/squfs-verify: $(BUILD)/squfs
 $(BUILD)/squfs-target: src/squfs_target_main.cpp $(LIB_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
 
-# ЭТАП 3 (agent-28): NFSv3 userspace Front-End gateway (RFC 1813 + MOUNTv3).
+# ЭТАП 3 (внутренняя волна разработки): NFSv3 userspace Front-End gateway (RFC 1813 + MOUNTv3).
 $(BUILD)/squfs-nfsd: src/squfs_nfsd_main.cpp $(LIB_OBJS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $< $(LIB_OBJS) -o $@ $(LDLIBS)
 

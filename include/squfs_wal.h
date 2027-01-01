@@ -52,7 +52,7 @@ public:
     int write_snapshot_q(uint64_t quantum_offset, const uint8_t image[SQUFS_QUANTUM_BYTES]);
     int sync();
     int replay(ReplayStats* stats = nullptr);
-    // 1.0.2 (EVO-TASK-D2-ROOTCAUSE): absolute offsets of data extents seen by
+    // 1.0.2 (D2-ROOTCAUSE): absolute offsets of data extents seen by
     // the last replay() scan, in any txn state (PREPARED/COMMITTED/APPLIED),
     // collected conservatively. Fs::mount marks them in the bitmap after
     // load_meta() so the snapshot run search never recycles raw-written

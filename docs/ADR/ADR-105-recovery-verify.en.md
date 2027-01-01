@@ -24,4 +24,3 @@ Recovery and diagnostics must work autonomously (without LLM, KMS, GPU, or a lic
 - Probe is safe to run on any system without risk of device modification.
 
 ---
-[ZASLON] · [ARKHIVARIUS]

@@ -50,7 +50,7 @@ int Fs::mount() {
 
     if (load_meta() != 0) return -EIO;
 
-    // 1.0.2 (EVO-TASK-D2-ROOTCAUSE): raw data extents journaled by the WAL
+    // 1.0.2 (D2-ROOTCAUSE): raw data extents journaled by the WAL
     // (`squfs write` drives WalEngine directly and never consults the Fs
     // allocator) are invisible to the on-disk bitmap, so the snapshot
     // payload run search used to recycle live user data and the next raw

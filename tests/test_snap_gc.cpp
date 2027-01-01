@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-// Increment R1-R2-06 (вердикт Повелителя): snapshot/rollback ПО ВРЕМЯ CAS GC.
+// Increment R1-R2-06 (вердикт комитета): snapshot/rollback ПО ВРЕМЯ CAS GC.
 //   Phase 1 — pin vs sweep-гонка: a GC driver thread hammers the store
 //     (gc_reset_marks / gc_restart / gc_sweep cycles, sweep fault aborts)
 //     while a reader thread continuously opens SnapshotViews and verifies

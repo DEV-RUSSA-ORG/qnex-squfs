@@ -1,7 +1,7 @@
 # ADR-121 — Stage 5 Ecosystem: Domains D0–D7, REST, gRPC Contract, Metrics, CSI, LLM Policies, Fail-Open
 
 - **Date:** 2026-12-18 · **Status:** ACCEPTED
-- **Normative base:** Roy domain canon D0–D7 (`/swarm/const/domains-hosts.md`; within squfs — the data-access domain graph), ADR-117 (TSan contour), ADR-116 (snapshots), ADR-120 (rep/epochs), ADR-113 (CAS), ADR-119 (SMB Front-End as the in-tree server template)
+- **Normative base:** domain canon D0–D7 (документ вне репозитория; within squfs — the data-access domain graph), ADR-117 (TSan contour), ADR-116 (snapshots), ADR-120 (rep/epochs), ADR-113 (CAS), ADR-119 (SMB Front-End as the in-tree server template)
 
 ## 1. Context
 Stage 5 of the SQUFS autonomous development program: the ecosystem around the storage core. Base — integrated HEAD b46be6f (r2-r6, regression 44/44 + TSan runs=7 findings=0). Zone: new files `src/squfs_{domains,rest,grpc_stub,metrics,csi,llm}.cpp` + `include/` + `tests/`; `kmod/` and the hot CAS/WAL paths untouched; Makefile gains targets only. Seven subtasks in one wave: (a) D0–D7 domain graph; (b) REST API; (c) gRPC interface; (d) Prometheus metrics; (e) CSI/Cinder adapter; (f) LLM adaptation; (f2) fail-open recovery.

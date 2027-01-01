@@ -106,4 +106,3 @@ HOST-KERNEL: 6.8.0-155-generic
 ```
 Полный необработанный журнал — `docs/SQUFS-R1-R2-increment-03-test-output.log`; отдельные файлы — `docs/vm-logs/`.
 
--[ЗАСЛОН] [КУЗНЕЦ]

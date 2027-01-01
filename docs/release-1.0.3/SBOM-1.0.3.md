@@ -1,7 +1,7 @@
 # SBOM SQUFS 1.0.3
 
 - **Формат:** SPDX-lite (инвентаризация компонентов + манифест хэшей `SBOM-1.0.3.sha256`)
-- **Дата:** 2027-01-01 · **Волна:** REL-1.0.3-2027-01-01 (КУЗНЕЦ Роя; нагрузка ai.lan, прямой SSH)
+- **Дата:** 2027-01-01 · **Волна:** REL-1.0.3-2027-01-01 (группа разработки; нагрузка ai.lan, прямой SSH)
 
 ## Продукт
 
@@ -52,7 +52,7 @@ sha256 28a58475...9b0e). Функциональных изменений вне 
 | protobuf | 3.21.12 | BSD-3-Clause | codegen gRPC |
 | gRPC (grpc++) | 1.51.1 | Apache-2.0 | gRPC-рантайм |
 | nasm | 2.16.x | BSD-2-Clause | сборка ускорителей |
-| Linux kernel headers | 6.18.67-qnex+ (kernel-src QNEX OS, сборка kmod на хосте); 6.1.176 (Debian, контейнер гейтов) | GPL-2.0 | сборка kmod |
+| Linux kernel headers | 6.18.67-qnex+ (kernel-src целевая ОС, сборка kmod на хосте); 6.1.176 (Debian, контейнер гейтов) | GPL-2.0 | сборка kmod |
 | busybox-static | 1.35.0 | GPL-2.0 | только initramfs тестовой ВМ |
 | podman/crun | host | Apache-2.0/GPL | изоляция гейтов |
 

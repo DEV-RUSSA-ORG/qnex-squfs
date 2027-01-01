@@ -8,7 +8,7 @@
 #        --nfs-ports L --smb-ports L --iscsi-ports L --points-per-cell P
 #        --threads T --range-mib M --window-mib W [--verify] [--only nfs|cifs|iscsi]
 set -u
-ITER=1; TAG=SL; HOST=<swarm000-lan-ip>; BIN=$HOME/squfs-stage7/bin; OUT=$HOME/squfs-stage7/run
+ITER=1; TAG=SL; HOST=<node-s-lan-ip>; BIN=$HOME/squfs-stage7/bin; OUT=$HOME/squfs-stage7/run
 NFS_PORTS=22049; SMB_PORTS=21445; ISCSI_PORTS=23260; PPC=128; THREADS=6; RMIB=2; WMIB=8; VERIFY=; ONLY=""
 while [ $# -gt 0 ]; do
   case "$1" in

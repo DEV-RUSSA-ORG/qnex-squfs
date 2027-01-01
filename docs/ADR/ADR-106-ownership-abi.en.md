@@ -27,4 +27,3 @@ The canon mandates a full kernel data path via `/dev/qnex` (`qnex-uapi`), while 
 - The ABI is ready for the full `/dev/qnex` implementation in subsequent increments without changing the v1 contract.
 
 ---
-[KUZNETS] · [ZASLON]

@@ -1,6 +1,6 @@
 # ADR-112 — `squfs-nfsd` userspace NFSv3 server: Front-End of the proving-ground target (Stage 3, part 2)
 
-- **Date:** 2026-12-17 · **Status:** ACCEPTED · **Branch:** `squfs-autonomous-nfs` (agent-28)
+- **Date:** 2026-12-17 · **Status:** ACCEPTED · **Branch:** `squfs-autonomous-nfs` 
 - **Normative base:** `SQUFS-CANON-v1` (G.1 external interface / Front-End; A.4 GOST inside the contour), QTAFS know-how §1 ("external clients — Front-End gateways only"), qtafs inheritance matrix (Nfs3Server `qnexstor.cpp:1276-1785`, gate M5)
 
 ## 1. Context
@@ -63,4 +63,3 @@ A minimal in-test hand-rolled XDR NFSv3 client (TCP record marking). **50 cycles
 5. `flush()` must guarantee the canon invariant "WAL → flush/fsync → ACK" (invariant 1): for the squfs backend — propagate the WAL transaction commit.
 
 ---
-[KUZNETS] · [ZASLON]

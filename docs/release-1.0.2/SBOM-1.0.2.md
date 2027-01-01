@@ -1,7 +1,7 @@
 # SBOM SQUFS 1.0.2
 
 - **Формат:** SPDX-lite (инвентаризация компонентов + манифест хэшей `SBOM-1.0.2.sha256`)
-- **Дата:** 2027-01-01 · **Волна:** REL-1.0.2-2027-01-01 (КУЗНЕЦ, devpc000; нагрузка ai.lan)
+- **Дата:** 2027-01-01 · **Волна:** REL-1.0.2-2027-01-01 (оркестрация devpc000; нагрузка ai.lan)
 
 ## Продукт
 
@@ -18,7 +18,7 @@
 | Компонент | Путь | Изменение |
 |---|---|---|
 | WAL replay | src/squfs_wal.cpp, include/squfs_wal.h | D2-фикс: сканер replay фиксирует множество data-экстентов (WAL_TYPE_DATA, любое состояние) и отдаёт его через `replay_data_extents()` |
-| Fs mount | src/squfs_fs.cpp | D2-фикс: после load_meta() маркировка replayed data-экстентов в битмапе — run search снапшота не пересекается с живыми пользовательскими данными (EVO-TASK-D2-ROOTCAUSE) |
+| Fs mount | src/squfs_fs.cpp | D2-фикс: после load_meta() маркировка replayed data-экстентов в битмапе — run search снапшота не пересекается с живыми пользовательскими данными (D2-ROOTCAUSE) |
 | Bitmap | src/squfs_bitmap.cpp, include/squfs_bitmap.h | Новый метод `Bitmap::set`: идемпотентная сессионная метка без dirty (не персистится commit-ом) |
 | Тесты (вне манифеста) | tests/test_snap_data_extent.cpp, Makefile, tests/run-tests.sh | Регрессионный тест D2: цепочка write+sync -> s1 -> write+sync -> s2 через remount; магия QNXSNP01 переживает вторую эпоху |
 

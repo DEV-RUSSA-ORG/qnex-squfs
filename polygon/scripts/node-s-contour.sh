@@ -1,5 +1,5 @@
 #!/bin/bash
-# polygon contour (stage7) — inner body. Runs INSIDE: unshare -Urm --propagation private bash swarm000-contour.sh
+# polygon contour (stage7) — inner body. Runs INSIDE: unshare -Urm --propagation private bash node-s-contour.sh
 # Supervised design: the mount ns (tmpfs + volumes) lives as long as this body.
 # Targets are supervised children; control via host-visible flag files in
 #   ~/squfs-stage7/run/ :
@@ -9,7 +9,7 @@
 #     shutdown               kill targets and exit (mount ns dies with us)
 set -u
 mount --make-rprivate / 2>/dev/null || true
-LAN_IP=<swarm000-lan-ip>
+LAN_IP=<node-s-lan-ip>
 BASE=/tmp/squfs-poly
 IMG=$BASE/img
 EXP=$BASE/export

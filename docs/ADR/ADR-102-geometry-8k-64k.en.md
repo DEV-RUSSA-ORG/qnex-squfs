@@ -4,7 +4,7 @@
 - **Normative base:** `SQUFS-CANON-v1.en.md` (A,1; A,2)
 
 ## 1. Context
-The Lord of the Swarm approved a base quantum of **strictly 8 KiB (8192 B)** and large extents of **strictly 64 KiB (65536 B = 8 quanta)**. Other block and extent sizes are unsupported.
+The architecture committee approved a base quantum of **strictly 8 KiB (8192 B)** and large extents of **strictly 64 KiB (65536 B = 8 quanta)**. Other block and extent sizes are unsupported.
 
 ## 2. Decision
 1. Constants `SQUFS_QUANTUM_BYTES = 8192` and `SQUFS_EXTENT_BYTES = 65536` are fixed in `SQUFS01`.
@@ -18,7 +18,6 @@ The Lord of the Swarm approved a base quantum of **strictly 8 KiB (8192 B)** and
 - Prevents geometry fragmentation and LTO shoe-shining; small 8 KiB writes are coalesced in the WAL and flushed as 64 KiB extents.
 
 ## 4. Rollback
-Not permitted without a canon change by the Lord of the Swarm.
+Not permitted without a canon change by the architecture committee.
 
 ---
-[KUZNETS]

@@ -44,4 +44,3 @@ Port of uapi.c mechanisms onto the ADR-110 GF(2) core:
 Isolated branch; files are new (except two Makefiles — line additions), reverting the commits rolls back the wave entirely.
 
 ---
-[KUZNETS]

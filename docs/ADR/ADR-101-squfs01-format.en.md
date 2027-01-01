@@ -27,4 +27,3 @@ Integrity protection:
 Layout or constant changes require a new format version and a separate ADR.
 
 ---
-[KUZNETS] · [SHTURMAN]

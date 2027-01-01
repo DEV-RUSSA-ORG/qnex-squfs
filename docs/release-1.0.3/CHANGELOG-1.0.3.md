@@ -3,10 +3,10 @@
 - **Дата релиза:** 2027-01-01
 - **База:** squfs-1.0.2 (тег squfs-1.0.2 -> 111b519) — релизная пара: тег SQUFS (kmod-порт
   под 6.18.67-qnex+ + populator) + ISO qnex-os-1.0.3 с релизными kmod
-- **Волна:** REL-1.0.3-2027-01-01 (КУЗНЕЦ Роя; нагрузка ai.lan, прямой SSH)
+- **Волна:** REL-1.0.3-2027-01-01 (группа разработки; нагрузка ai.lan, прямой SSH)
 - **Состав 1.0.3:**
   - **kmod: порт VFS rw/ro + qnex на API ядра 6.18** (major, KNOWHOW-IMPORT §2.1).
-    Релизные kmod из r1-r2/kmod пересобраны под релизное ядро QNEX OS 6.18.67-qnex+ #58:
+    Релизные kmod из r1-r2/kmod пересобраны под релизное ядро целевая ОС 6.18.67-qnex+ #58:
     прежние .ko имели vermagic 6.1.0-59-amd64 и в ISO ядра #58 не грузились (наследие
     1.0.0–1.0.2, в тех релизах в ISO лежали integration-kmod). Порт механический, по
     образцу integration-дерева (proven в гейтах 1.0.x):
@@ -41,11 +41,11 @@
     kmod 5/5 .ko vermagic 6.18.67-qnex+ SMP preempt_rt mod_unload, populator host-проверка,
     crash/failnode регрессии (wal_ns_crash 48 кейсов, FAILMODEL-OK, REP-OK,
     SPLIT-BRAIN-OK — в составе 57/57), bench PASS — см. отчёт
-    /swarm/queue/reports/release-1.0.3-2027-01-01.md.
+    внутренний отчёт релизной волны 1.0.3.
   - **SBOM:** SBOM-1.0.3.md + SBOM-1.0.3.sha256 (охват = манифест 1.0.2 +
     src/squfs_populator.cpp; дельта хэшей — kmod-исходники, kmod-сборочные артефакты
     (.ko/.o/.cmd/Module.symvers — пересобраны под 6.18.67-qnex+), src/squfs_populator.cpp;
     корневой Makefile вне манифеста, как и в 1.0.2 — в манифест не входил).
   - **Наследие открытых пунктов (без изменений):** переизмерение нормы 46 МБ/с на
     выделенном контуре; флак test_bench; TSan-контур на дельте не гонялся
-    (RUN_TSAN=0, прецедент 1.0.1/1.0.2); GitHub push — токен у ШТУРМАНА (devpc000).
+    (RUN_TSAN=0, прецедент 1.0.1/1.0.2); GitHub push — токен у координатора релиза (devpc000).

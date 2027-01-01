@@ -24,4 +24,3 @@ Increment 04 stabilised the SQUFS01-rev1 on-disk metadata (extent bitmap `QNXBM0
 The module is self-contained: rollback = unload `squfs_vfs_ro` and drop the object from `kmod/Makefile`. The on-disk format, WAL protocol, ABI, `qnex.c` and user-space code are unaffected, so rollback cannot disturb increments 01-04.
 
 ---
-[КУЗНЕЦ] · [ЗАСЛОН]

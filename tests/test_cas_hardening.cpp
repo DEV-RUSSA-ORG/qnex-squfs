@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-// CAS hardening tests (Повелитель Роя, догоняющая волна к ADR-113):
+// CAS hardening tests (архитектурный комитет, догоняющая волна к ADR-113):
 //   1. false positives: digest collision -> CAS_COLLISION, content intact
 //   2. snapshot_pin/snapshot_unpin vs dec-ref and GC, full cycle
 //   3. concurrent dedup: 8 threads x put; 10k mixed ops; GC race invariants

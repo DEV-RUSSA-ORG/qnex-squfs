@@ -25,4 +25,3 @@ The exact point after which a write is considered acknowledged must be formally 
 - After ACK, losing the write within the declared failure model is impossible.
 
 ---
-[ZASLON] · [KUZNETS]

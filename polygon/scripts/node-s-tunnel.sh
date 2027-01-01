@@ -1,9 +1,9 @@
 #!/bin/bash
-# polygon contour (stage7) — persistent reverse tunnels swarm000 -> ai.lan.
+# polygon contour (stage7) — persistent reverse tunnels node-s -> ai.lan.
 # 3 parallel ssh channels to lift the transport ceiling (single TCP ssh
-# channel starved the matrix: swarm000 stayed 97% idle). ai.lan loopback
+# channel starved the matrix: node-s stayed 97% idle). ai.lan loopback
 # binds only; each channel lands on the same three targets.
-# Trust: swarm000 id_ed25519 authorized on ai.lan (ADR-123 D5).
+# Trust: node-s id_ed25519 authorized on ai.lan (ADR-123 D5).
 set -u
 AI_LAN="sarm@178.76.194.150"
 AI_PORT=2023
@@ -32,9 +32,9 @@ case "${1:-start}" in
         echo "tunnel-$i already running"; continue
       fi
     done
-    setsid nohup bash -c 'channel 0 -R 127.0.0.1:22049:<swarm000-lan-ip>:22049 -R 127.0.0.1:21445:<swarm000-lan-ip>:21445 -R 127.0.0.1:23260:<swarm000-lan-ip>:23260' >/dev/null 2>&1 </dev/null & echo $! > "$RUN/tunnel-0.pid"
-    setsid nohup bash -c 'channel 1 -R 127.0.0.1:22050:<swarm000-lan-ip>:22049 -R 127.0.0.1:21446:<swarm000-lan-ip>:21445 -R 127.0.0.1:23261:<swarm000-lan-ip>:23260' >/dev/null 2>&1 </dev/null & echo $! > "$RUN/tunnel-1.pid"
-    setsid nohup bash -c 'channel 2 -R 127.0.0.1:22051:<swarm000-lan-ip>:22049 -R 127.0.0.1:21447:<swarm000-lan-ip>:21445 -R 127.0.0.1:23262:<swarm000-lan-ip>:23260' >/dev/null 2>&1 </dev/null & echo $! > "$RUN/tunnel-2.pid"
+    setsid nohup bash -c 'channel 0 -R 127.0.0.1:22049:<node-s-lan-ip>:22049 -R 127.0.0.1:21445:<node-s-lan-ip>:21445 -R 127.0.0.1:23260:<node-s-lan-ip>:23260' >/dev/null 2>&1 </dev/null & echo $! > "$RUN/tunnel-0.pid"
+    setsid nohup bash -c 'channel 1 -R 127.0.0.1:22050:<node-s-lan-ip>:22049 -R 127.0.0.1:21446:<node-s-lan-ip>:21445 -R 127.0.0.1:23261:<node-s-lan-ip>:23260' >/dev/null 2>&1 </dev/null & echo $! > "$RUN/tunnel-1.pid"
+    setsid nohup bash -c 'channel 2 -R 127.0.0.1:22051:<node-s-lan-ip>:22049 -R 127.0.0.1:21447:<node-s-lan-ip>:21445 -R 127.0.0.1:23262:<node-s-lan-ip>:23260' >/dev/null 2>&1 </dev/null & echo $! > "$RUN/tunnel-2.pid"
     sleep 3
     echo "tunnels started (3 channels)"
     ;;

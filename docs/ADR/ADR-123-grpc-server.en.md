@@ -1,10 +1,10 @@
 # ADR-123 — Real gRPC SqufsManager server (codegen-stab replacement; build-image change)
 
-- **Date:** 2026-12-18 · **Status:** ACCEPTED (Roy Master, 2026-12-19 - gRPC A/B=Yes; merged into stage7: 1c2b1c5; unit gate 44/44; ratified; see `docs/RELEASE-CANON-GAP-grpc.md`)
+- **Date:** 2026-12-18 · **Status:** ACCEPTED (architecture committee, 2026-12-19 - gRPC A/B=Yes; merged into stage7: 1c2b1c5; unit gate 44/44; ratified; see `docs/RELEASE-CANON-GAP-grpc.md`)
 - **Basis:** ADR-121 (§2.3 gRPC contract, §4 consequences), idl/squfs.proto (canon, unchanged), ADR-117 (TSan contour)
 
 ## 1. Context
-ADR-121 fixed the gRPC contract as IDL + checked-in codegen stub because the `localhost/squfs-r1r2-builder:debian12` build image shipped no protobuf/grpc and the gate builds with `--network=none`. The Roy Master's verdict (2026-12-18) on the 1.0.0 release audit: a codegen STAB does not count as a full implementation of a mandatory function — deliver a working server with E2E tests or record a canon request.
+ADR-121 fixed the gRPC contract as IDL + checked-in codegen stub because the `localhost/squfs-r1r2-builder:debian12` build image shipped no protobuf/grpc and the gate builds with `--network=none`. The architecture committee's verdict (2026-12-18) on the 1.0.0 release audit: a codegen STAB does not count as a full implementation of a mandatory function — deliver a working server with E2E tests or record a canon request.
 
 Fact check on ai.lan: the Debian 12 (bookworm) repository carries `protobuf-compiler 3.21.12`, `libprotobuf-dev`, `libgrpc++-dev 1.51.1`, `protobuf-compiler-grpc` (grpc_cpp_plugin); the build container installs them normally with network. A generation prototype against `idl/squfs.proto` succeeded (GEN-OK).
 

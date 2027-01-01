@@ -7,7 +7,7 @@
 # Logical model: --points-per-cell session-points per (plane,profile) cell;
 # physical: --threads flows per cell process, points execute queued.
 # Planes run concurrently; per-plane bytes/summaries are aggregated into one
-# iteration JSON. vmstat sampling from swarm000 via ssh runs alongside.
+# iteration JSON. vmstat sampling from node-s via ssh runs alongside.
 import json, subprocess, sys, time, argparse, threading, os
 
 def sh(cmd, timeout=None):
