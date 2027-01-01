@@ -1,0 +1,284 @@
+=== ENVIRONMENT ===
+PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+VERSION_ID="12"
+g++ (Debian 12.2.0-14+deb12u1) 12.2.0
+libgcrypt20-dev	1.10.1-3+deb12u1
+linux-headers-amd64	6.1.194-1
+nasm	2.16.01-1
+=== CLEAN BUILD ===
+mkdir -p build
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_crypto.cpp -o build/squfs_crypto.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_image.cpp -o build/squfs_image.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_wal.cpp -o build/squfs_wal.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_verify.cpp -o build/squfs_verify.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_probe.cpp -o build/squfs_probe.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/qnex_abi.cpp -o build/qnex_abi.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_meta.cpp -o build/squfs_meta.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_bitmap.cpp -o build/squfs_bitmap.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_inode.cpp -o build/squfs_inode.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_dir.cpp -o build/squfs_dir.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -c src/squfs_fs.cpp -o build/squfs_fs.o
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP src/squfs_cli.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/squfs -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_streebog.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_streebog -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_geometry.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_geometry -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_superblock.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_superblock -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_wal_crash.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_wal_crash -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_corruption.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_corruption -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_probe.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_probe -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_abi_negotiation.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_abi_negotiation -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_qnex_kernel.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_qnex_kernel -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_wal_vm.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_wal_vm -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_bitmap.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_bitmap -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_inode.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_inode -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_dir.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_dir -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_namespace.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_namespace -lgcrypt
+g++ -O2 -g -std=c++17 -Wall -Wextra -Werror -Iinclude -msse4.2 -MMD -MP -Ikmod tests/test_wal_ns_crash.cpp build/squfs_crypto.o build/squfs_image.o build/squfs_wal.o build/squfs_verify.o build/squfs_probe.o build/qnex_abi.o build/squfs_meta.o build/squfs_bitmap.o build/squfs_inode.o build/squfs_dir.o build/squfs_fs.o -o build/test_wal_ns_crash -lgcrypt
+ln -sf squfs build/squfs-probe
+ln -sf squfs build/squfs-verify
+=== KERNEL MODULE BUILD (no host load) ===
+make: Entering directory '/work/kmod'
+make -C /lib/modules/6.1.0-58-amd64/build M=/work/kmod modules
+make[1]: Entering directory '/usr/src/linux-headers-6.1.0-58-amd64'
+  CC [M]  /work/kmod/qnex_skel.o
+  CC [M]  /work/kmod/qnex.o
+  MODPOST /work/kmod/Module.symvers
+  CC [M]  /work/kmod/qnex.mod.o
+  LD [M]  /work/kmod/qnex.ko
+  BTF [M] /work/kmod/qnex.ko
+Skipping BTF generation for /work/kmod/qnex.ko due to unavailability of vmlinux
+  CC [M]  /work/kmod/qnex_skel.mod.o
+  LD [M]  /work/kmod/qnex_skel.ko
+  BTF [M] /work/kmod/qnex_skel.ko
+Skipping BTF generation for /work/kmod/qnex_skel.ko due to unavailability of vmlinux
+make[1]: Leaving directory '/usr/src/linux-headers-6.1.0-58-amd64'
+make: Leaving directory '/work/kmod'
+=== TESTS ===
+=== RUN test_streebog ===
+ok: RFC 6986 M1 (63 bytes) Streebog-256/512 match
+ok: RFC 6986 M2 (72 bytes, GOST R 34.11-2012) Streebog-256/512 match
+ok: CRC32C Castagnoli check vector 0xE3069283
+ok: SECDED/parity guard detects single- and double-bit flips
+=== PASS test_streebog ===
+=== RUN test_geometry ===
+ok: strict 8 KiB / 64 KiB geometry (15 invalid combinations rejected)
+note: no block-device node visible in isolated container; non-regular refusal (/dev/null, dir, existing file) PASS
+ok: tampered geometry in superblocks rejected even with valid CRC/Streebog
+=== PASS test_geometry ===
+=== RUN test_superblock ===
+ok: primary+backup superblock open read-only (write refused)
+ok: corrupted primary superblock falls back to backup (degraded=2)
+ok: both superblocks corrupted -> open and verify refuse
+ok: unsupported SQUFS version rejected
+ok: truncated image rejected
+=== PASS test_superblock ===
+=== RUN test_wal_crash ===
+ok: crash at FaultPoint 1 -> replay consistent, second replay idempotent, payload_errors=0
+ok: crash at FaultPoint 2 -> replay consistent, second replay idempotent, payload_errors=0
+ok: crash at FaultPoint 3 -> replay consistent, second replay idempotent, payload_errors=0
+ok: crash at FaultPoint 4 -> replay consistent, second replay idempotent, payload_errors=0
+ok: crash at FaultPoint 5 -> replay consistent, second replay idempotent, payload_errors=0
+ok: crash at FaultPoint 6 -> replay consistent, second replay idempotent, payload_errors=0
+ok: crash at FaultPoint 7 -> replay consistent, second replay idempotent, payload_errors=0
+ok: crash at FaultPoint 8 -> replay consistent, second replay idempotent, payload_errors=0
+ok: WAL ring wrap-around (20 txns across 7 slots) preserves latest quanta
+ok: partial valid_mask extent update merges only selected 8 KiB quanta
+=== PASS test_wal_crash ===
+=== RUN test_corruption ===
+ok: truncated/torn uncommitted WAL header ignored safely
+ok: header claiming COMMITTED with invalid CRC rejected without losing valid data
+ok: committed WAL payload corruption detected loudly (-EIO), never silently applied
+ok: extent Streebog mismatch in committed WAL rejected
+ok: read-only verify + probe + open_ro leave image byte-identical (Streebog-512 match)
+=== PASS test_corruption ===
+=== RUN test_probe ===
+ok: probe detects SQUFS01 image with 8K/64K geometry and no auto-assignment
+ok: non-SQUFS file marked unknown/unsupported
+ok: capability matrix classifies NVMe/SATA/LTO/NFS/CIFS/Gluster/Ceph, unknown LBA marked unknown
+=== PASS test_probe ===
+=== RUN test_abi_negotiation ===
+ok: ABI v1.0 feature negotiation intersects supported mask -> kernel data path
+ok: major ABI mismatch rejected with -EPROTONOSUPPORT (no silent fallback)
+ok: invalid magic/struct_size rejected with -EINVAL
+ok: without QNEX_FEAT_QMEM_MAP mounted data path stays NONE (user-space recovery never substitutes kernel path)
+ok: absent /dev/qnex returns -ENOENT cleanly
+ok: usage-metering stub is fail-open (Canon G,2)
+=== PASS test_abi_negotiation ===
+=== RUN test_bitmap ===
+ok: alloc/free first-fit order, capacity boundary returns -ENOSPC
+ok: quantum export/import roundtrip across a two-quantum bitmap (999 extents tracked)
+ok: payload and header corruption detected on import (-EIO)
+ok: used_bits accounting exact at full single-quantum capacity
+test_bitmap: ALL PASS
+=== PASS test_bitmap ===
+=== RUN test_inode ===
+ok: alloc/release first-fit, table exhaustion returns -ENOSPC
+ok: quantum export/import roundtrip preserves records and seals checksums
+ok: record corruption and forged free-slot state detected on import (-EIO)
+ok: dirty quantum tracking groups slots by their quantum
+test_inode: ALL PASS
+=== PASS test_inode ===
+=== RUN test_dir ===
+ok: insert/lookup/remove, name validation, EEXIST/ENOENT/EINVAL, size accounting
+ok: quantum overflow spills within the extent; Streebog-256 name hash stored + name bytes
+ok: extent growth on overflow, bitmap allocation, remove/reinsert space reuse
+ok: directory extent cap (8 x 64 KiB) returns -ENOSPC
+ok: corrupted directory quantum rejected on load (-EIO)
+test_dir: ALL PASS
+=== PASS test_dir ===
+=== RUN test_namespace ===
+ok: create/mkdir/stat/ls, EEXIST/ENOENT/EINVAL, dot resolution
+ok: hard link nlink lifecycle, ENOENT/EINVAL link+unlink rules
+ok: rename move/replace/no-op, directory rules, EINVAL/ENOENT
+ok: truncate grow/shrink/cap, extent accounting, EINVAL/ENOENT
+ok: repeated WAL replay is a no-op (image hash unchanged, state intact)
+ok: truncate grow ENOSPC at bitmap exhaustion (ENOSPC path #2)
+ok: inode table exhaustion returns -ENOSPC (ENOSPC path #1)
+ok: read-only mount serves ls/stat, mutations fail with -EROFS
+ok: corrupted root directory quantum -> mount and verify fail with -EIO
+ok: corrupted bitmap quantum -> mount fails with -EIO
+test_namespace: ALL PASS
+=== PASS test_namespace ===
+=== RUN test_wal_ns_crash ===
+ok: op=create crash matrix fp=1..8 (pre/ambiguous/post states, idempotent second replay, checksums intact)
+ok: op=mkdir crash matrix fp=1..8 (pre/ambiguous/post states, idempotent second replay, checksums intact)
+ok: op=link crash matrix fp=1..8 (pre/ambiguous/post states, idempotent second replay, checksums intact)
+ok: op=unlink crash matrix fp=1..8 (pre/ambiguous/post states, idempotent second replay, checksums intact)
+ok: op=rename crash matrix fp=1..8 (pre/ambiguous/post states, idempotent second replay, checksums intact)
+ok: op=truncate crash matrix fp=1..8 (pre/ambiguous/post states, idempotent second replay, checksums intact)
+test_wal_ns_crash: 48 crash cases ALL PASS
+=== PASS test_wal_ns_crash ===
+=== RUN cli_mkimg_write_read_verify ===
+created SQUFS01 image (metadata rev1): /tmp/squfs-cli-HrPPMy/cli.img size=2097152 quantum=8192 extent=65536
+acked seq=1 offset=851968 len=65536
+{
+  "schema": "squfs-verify/1",
+  "ok": true,
+  "degraded": false,
+  "used_backup": false,
+  "primary_status": "ok",
+  "backup_status": "ok",
+  "geometry": {"quantum_bytes": 8192, "extent_bytes": 65536},
+  "total_bytes": 2097152,
+  "extent_count": 20,
+  "extents_nonzero": 2,
+  "quanta_nonzero": 16,
+  "wal": {
+    "empty": 6,
+    "prepared": 0,
+    "committed_pending": 0,
+    "applied": 1,
+    "invalid_headers": 0,
+    "payload_errors": 0
+  },
+  "meta": {
+    "rev": 1,
+    "bitmap_quanta": 8,
+    "inode_quanta": 8,
+    "inode_count": 64,
+    "inodes_used": 1,
+    "extents_used": 1,
+    "dir_quanta": 8,
+    "errors": 0,
+    "root_ok": true
+  },
+  "error": ""
+}
+=== PASS cli_mkimg_write_read_verify ===
+=== RUN cli_reject_bad_len ===
+write: --len must be strictly 8192 (8 KiB) or 65536 (64 KiB)
+=== PASS cli_reject_bad_len ===
+=== RUN cli_crash_and_recover ===
+{
+  "schema": "squfs-verify/1",
+  "ok": true,
+  "degraded": false,
+  "used_backup": false,
+  "primary_status": "ok",
+  "backup_status": "ok",
+  "geometry": {"quantum_bytes": 8192, "extent_bytes": 65536},
+  "total_bytes": 2097152,
+  "extent_count": 20,
+  "extents_nonzero": 2,
+  "quanta_nonzero": 16,
+  "wal": {
+    "empty": 5,
+    "prepared": 0,
+    "committed_pending": 1,
+    "applied": 1,
+    "invalid_headers": 0,
+    "payload_errors": 0
+  },
+  "meta": {
+    "rev": 1,
+    "bitmap_quanta": 8,
+    "inode_quanta": 8,
+    "inode_count": 64,
+    "inodes_used": 1,
+    "extents_used": 1,
+    "dir_quanta": 8,
+    "errors": 0,
+    "root_ok": true
+  },
+  "error": ""
+}
+sync ok: applied_now=1 prepared_ignored=0 invalid_headers=0
+{
+  "schema": "squfs-verify/1",
+  "ok": true,
+  "degraded": false,
+  "used_backup": false,
+  "primary_status": "ok",
+  "backup_status": "ok",
+  "geometry": {"quantum_bytes": 8192, "extent_bytes": 65536},
+  "total_bytes": 2097152,
+  "extent_count": 20,
+  "extents_nonzero": 2,
+  "quanta_nonzero": 16,
+  "wal": {
+    "empty": 5,
+    "prepared": 0,
+    "committed_pending": 0,
+    "applied": 2,
+    "invalid_headers": 0,
+    "payload_errors": 0
+  },
+  "meta": {
+    "rev": 1,
+    "bitmap_quanta": 8,
+    "inode_quanta": 8,
+    "inode_count": 64,
+    "inodes_used": 1,
+    "extents_used": 1,
+    "dir_quanta": 8,
+    "errors": 0,
+    "root_ok": true
+  },
+  "error": ""
+}
+=== PASS cli_crash_and_recover ===
+=== RUN cli_probe_and_abi ===
+{
+  "schema": "qnex-abi-check/1",
+  "device": "/dev/nonexistent-qnex",
+  "rc": -2,
+  "kernel_features": 0,
+  "accepted_features": 0,
+  "active_data_path": "none"
+}
+=== PASS cli_probe_and_abi ===
+=== RUN cli_namespace_ops ===
+created SQUFS01 image (metadata rev1): /tmp/squfs-cli-HrPPMy/ns.img size=4194304 quantum=8192 extent=65536
+create ok: /file1
+mkdir ok: /dirA
+mkdir ok: /dirA/sub
+create ok: /dirA/f2
+link ok: /dirA/hard1 -> /file1
+rename ok: /dirA/f2 -> /dirA/f3
+truncate ok: /file1 size=131072
+unlink ok: /dirA/hard1
+=== PASS cli_namespace_ops ===
+=== RUN cli_mkimg_inodes ===
+created SQUFS01 image (metadata rev1): /tmp/squfs-cli-HrPPMy/inodes.img size=2097152 quantum=8192 extent=65536
+=== PASS cli_mkimg_inodes ===
+SUMMARY: PASS=18 FAIL=0

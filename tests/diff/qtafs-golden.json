@@ -1,0 +1,353 @@
+{
+  "_doc": "Deterministic golden vectors for SQUFS differential tests against qtafs 0.3.0. Input data is synthetic.",
+  "provenance": {
+    "secded": "FACTUAL — computed and self-checked by tests/test_secded (Hamming(39,32) port of kernel/qnex-uapi/secded.c, qtafs NH-106 gate I-25)",
+    "gf2": "FACTUAL — perm/pair computed by direct port of QubitBackend::perm_init/pair_gf2 (src/qnexstor.cpp:461-470); cross-verify against qtafs binary on first differential run",
+    "torus": "FACTUAL — offsets/spn_acc computed by direct port of kernel/qnex-uapi/torus.c (qnex_torus_offset, qnex_spn_accumulate, SplitMix64) with inputs from run_qnex_probe (src/qnexstor.cpp:668-719)",
+    "wal_fp": "REFERENCE — expected outcomes per SQUFS ADR-108 section 2.4 (8x3 WAL hard-reset matrix, increment 03), SQUFS FaultPoint numbering fp=1..8",
+    "bench_pattern": "FACTUAL — formula from run_io_bench fill (src/qnexstor.cpp:2653-2658); example value computed",
+    "chaos": "FACTUAL — formula from run_chaos (src/qnexstor.cpp:2776); prefix computed",
+    "pqc": "REFERENCE — SQKEM/beacon/transport computed by independent implementation (tests/diff/pqc_ref.py, Python + libgcrypt Streebog; self-checked KAT: decaps(encaps)==ss, RFC 6986 M1/M2) before the C++ port; no qtafs source exists for the PQC layer (original design, ADR-120)"
+  },
+  "secded": {
+    "algorithm": "Hamming(39,32) SECDED, port of kernel/qnex-uapi/secded.c (qtafs NH-106, gate I-25)",
+    "code_layout": "bits 0..5 Hamming checks at positions 1,2,4,8,16,32; bit 6 overall parity; bit 7 zero",
+    "golden": [
+      {
+        "word": "0x00000000",
+        "code": "0x00"
+      },
+      {
+        "word": "0xffffffff",
+        "code": "0x18"
+      },
+      {
+        "word": "0xa5a5a5a5",
+        "code": "0x72"
+      },
+      {
+        "word": "0x0f1e2d3c",
+        "code": "0x0c"
+      }
+    ],
+    "single_error_examples": [
+      {
+        "word": "0xa5a5a5a5",
+        "bit": 0,
+        "corrupted": "0xa5a5a5a4",
+        "code": "0x72",
+        "status": "corrected_single",
+        "restored": "0xa5a5a5a5"
+      },
+      {
+        "word": "0xa5a5a5a5",
+        "bit": 7,
+        "corrupted": "0xa5a5a525",
+        "code": "0x72",
+        "status": "corrected_single",
+        "restored": "0xa5a5a5a5"
+      },
+      {
+        "word": "0xa5a5a5a5",
+        "bit": 18,
+        "corrupted": "0xa5a1a5a5",
+        "code": "0x72",
+        "status": "corrected_single",
+        "restored": "0xa5a5a5a5"
+      },
+      {
+        "word": "0xa5a5a5a5",
+        "bit": 31,
+        "corrupted": "0x25a5a5a5",
+        "code": "0x72",
+        "status": "corrected_single",
+        "restored": "0xa5a5a5a5"
+      }
+    ],
+    "double_error_examples": [
+      {
+        "word": "0xa5a5a5a5",
+        "bits": [
+          0,
+          1
+        ],
+        "status": "double_error_detected",
+        "data_untouched": true
+      },
+      {
+        "word": "0xa5a5a5a5",
+        "bits": [
+          1,
+          2
+        ],
+        "status": "double_error_detected",
+        "data_untouched": true
+      },
+      {
+        "word": "0xa5a5a5a5",
+        "bits": [
+          13,
+          14
+        ],
+        "status": "double_error_detected",
+        "data_untouched": true
+      },
+      {
+        "word": "0xa5a5a5a5",
+        "bits": [
+          5,
+          31
+        ],
+        "status": "double_error_detected",
+        "data_untouched": true
+      }
+    ],
+    "property": {
+      "prng": "SplitMix64",
+      "seed": "0x9e3779b97f4a7c15",
+      "rounds": 10000,
+      "check": "roundtrip + one single-bit correction per word",
+      "result": "pass"
+    }
+  },
+  "gf2": {
+    "algorithm": "GF(2) duplet bit permutation P: 512 bits (DUPLET_BYTES=64), Fisher-Yates from xorshift64, seed 20261215",
+    "source": "src/qnexstor.cpp:461-470 (QubitBackend::perm_init/pair_gf2)",
+    "seed": 20261215,
+    "perm_first32": [
+      373,
+      414,
+      451,
+      304,
+      449,
+      489,
+      182,
+      135,
+      190,
+      320,
+      396,
+      183,
+      175,
+      26,
+      453,
+      11,
+      464,
+      286,
+      45,
+      111,
+      361,
+      202,
+      270,
+      363,
+      227,
+      145,
+      67,
+      60,
+      303,
+      496,
+      133,
+      359
+    ],
+    "perm_last16": [
+      225,
+      355,
+      295,
+      223,
+      264,
+      172,
+      115,
+      312,
+      245,
+      181,
+      3,
+      466,
+      301,
+      294,
+      154,
+      205
+    ],
+    "perm_sha256_le_u16": "57025e15ee3389f6fa155a4d49759937b5584ebcde58fb84f42495948daa879d",
+    "pair_vector": {
+      "input_def": "h1[i]=(i*13+5)&0xff, i=0..63",
+      "input_hex": "05121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b38",
+      "twin_hex": "57032f113e3cc5f46b46300f34d6c3e047afa9dbdbb2193bcd038399374b984b392c6cf378243a56a9690c8848c2f217d4a7c32159c98cf5d9213f914b7927a8",
+      "unpair_roundtrip": true
+    }
+  },
+  "torus": {
+    "dims": [
+      "16",
+      "16",
+      "16"
+    ],
+    "modulus": "4096",
+    "salt": "0x514e4558",
+    "matrix0_q16": "65536",
+    "offset_push_coord_17_3_1": "305",
+    "offset_tele_coord_1_2_3": "801",
+    "spn_acc_n1_base_coord_1_2_3": "0xc6c54e33c4d5bf4a",
+    "spn_acc_n4_base_coord_17_3_1": "0x306785a890467f43",
+    "spn_acc_n16_base_coord_1_2_3": "0xdd2330b437206047",
+    "spn_acc_n1000_base_coord_0_0_0": "0x55b952e18b5f04b5",
+    "norm_err_ppm_probe_coeffs": "0",
+    "source": "qtafs src/qnexstor.cpp run_qnex_probe + kernel/qnex-uapi/torus.c (squfs port: src/qnexstor.cpp:668-719)",
+    "note": "",
+    "norm_err_ppm_bound": 2,
+    "spn_acc": 14322940174174371658,
+    "page_def": "wbuf[i]=(i*7+0x3c)&0xff, QNEX_PAGE_SIZE=128",
+    "page_hex": "3c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5",
+    "spn_def": "qnex_spn_accumulate over sorted offsets, acc += splitmix64(off ^ salt); n=1 here",
+    "matrix0_q16_16": 65536,
+    "teleport": {
+      "coord": [
+        1,
+        2,
+        3
+      ],
+      "offset": 801,
+      "matrix0_q16_16": 65536,
+      "salt": "0x514e4558",
+      "spn_acc": 14322940174174371658,
+      "spn_def": "qnex_spn_accumulate over sorted offsets, acc += splitmix64(off ^ salt); n=1 here"
+    },
+    "tor_push": {
+      "coord": [
+        17,
+        3,
+        1
+      ],
+      "offset": 305,
+      "formula": "off = sum((coord[k] % dims[k]) * stride[k]), strides=[1,16,256]"
+    }
+  },
+  "wal_fp": {
+    "source": "SQUFS ADR-108 section 2.4 (8x3 WAL hard-reset matrix, increment 03); SQUFS FaultPoint numbering fp=1..8",
+    "fault_points": [
+      {
+        "fp": 1,
+        "name": "AfterWalData",
+        "expected": "on-disk PREPARED; replay ignores (applied_now=0); old data"
+      },
+      {
+        "fp": 2,
+        "name": "AfterWalFlush",
+        "expected": "on-disk PREPARED; replay ignores (applied_now=0); old data"
+      },
+      {
+        "fp": 3,
+        "name": "AfterCommitMarker",
+        "expected": "old or new extent entirely (crash around COMMITTED rewrite)"
+      },
+      {
+        "fp": 4,
+        "name": "AfterCommitFlush",
+        "expected": "committed write applied exactly once (applied_now=1)"
+      },
+      {
+        "fp": 5,
+        "name": "AfterExtentWrite",
+        "expected": "committed write applied exactly once (applied_now=1)"
+      },
+      {
+        "fp": 6,
+        "name": "AfterExtentFlush",
+        "expected": "committed write applied exactly once (applied_now=1)"
+      },
+      {
+        "fp": 7,
+        "name": "AfterAppliedMarker",
+        "expected": "WAL already APPLIED (applied_now=0); new data durable"
+      },
+      {
+        "fp": 8,
+        "name": "AfterAppliedFlush",
+        "expected": "WAL already APPLIED (applied_now=0); new data durable"
+      }
+    ],
+    "invariant": "second replay: applied_now=0 and committed_found=0; read-only verify leaves image byte-identical"
+  },
+  "bench_pattern": {
+    "source": "src/qnexstor.cpp:2653-2658 (run_io_bench fill)",
+    "formula": "w[k] = ((seq+b)<<40) ^ ((base_lba+b)<<16) ^ k  (u64, 4 KiB blocks, little-endian bytes)",
+    "example": {
+      "seq": 1,
+      "b": 2,
+      "base_lba": 3,
+      "k": 4,
+      "value": "0x00030000050004",
+      "bytes_le": "0400050000030000"
+    }
+  },
+  "chaos": {
+    "source": "src/qnexstor.cpp:2776 (run_chaos)",
+    "formula": "data[i] = (i*31 + (i>>8)*17 + 7) & 0xff",
+    "first64_hex": "0726456483a2c1e0ff1e3d5c7b9ab9d8f71635547392b1d0ef0e2d4c6b8aa9c8e70625446382a1c0dffe1d3c5b7a99b8d7f61534537291b0cfee0d2c4b6a89a8",
+    "corrupt_plan": [
+      "corrupt(2,10)",
+      "corrupt(5,100)",
+      "corrupt(8,500)",
+      "corrupt_both(777)"
+    ],
+    "expectation": "heal restores all; verify_after fetch=DATA-INTACT (qtafs chaos gate M6)"
+  },
+  "pqc": {
+    "kem": {
+      "name": "SQKEM-ref",
+      "struct": "LWE: B=A*S+E; ct=(A^T S'+E1, B^T S'+E2+mu*q/2)",
+      "n": 64,
+      "nbar": 8,
+      "q": 32768,
+      "noise": "binomial8 centered [-4,4]",
+      "pk_bytes": 1056,
+      "sk_bytes": 1024,
+      "ct_bytes": 1152,
+      "ss_bytes": 32,
+      "seed_keygen_hex": "4242424242424242424242424242424242424242424242424242424242424242",
+      "seed_encaps_hex": "4343434343434343434343434343434343434343434343434343434343434343",
+      "pk_streebog256": "bd97cff87ac5a1fae5608eb26d3a27059274bdeb8a734c237e69477d75c0aba6",
+      "sk_streebog256": "3a8a594f90dae688f7cb3c96a1ea76c1f275fa5c3686974dc54176dee1340136",
+      "ct_streebog256": "6f0a47ab229ff04cc498b3a31b7275979307aac1f0badf6f43ee7cacf58f9063",
+      "ss_hex": "5d373474f4134ab4d6a9ccdcfc84b9d1a692e227e9c8f7e5aeadafbdf0df2934",
+      "ct_flip0_decaps_ss_streebog256": "1252585c641b63d3526b3203577722725a052bb72cc793d6f9713d23df70b68c",
+      "ct_flip0_changes_ss": false,
+      "ct_tamper": "first single-byte flip that flips a decoded bit",
+      "ct_tamper_pos": "1",
+      "ct_tamper_mask": "0x40",
+      "ct_tamper_decaps_ss_streebog256": "839777454564f428443cb747b3ecfc2c6396a3134008a55775034cf625b1419b",
+      "expect_decaps_mismatch": true
+    },
+    "beacon": {
+      "proto": "PQBC",
+      "schema": 1,
+      "i_id": 1,
+      "r_id": 2,
+      "nonce_i_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonce_r_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "kem_seed_def": "streebog256(nonce_i || nonce_r || le32(r_id))",
+      "enc_seed_def": "streebog256(nonce_i || nonce_r || 'ENC')",
+      "pk_streebog256": "c9ee312a0940efa5323a8c62c81c17edbbf1fe23729606da8630fb69bfbd0197",
+      "ct_streebog256": "199b11f846b19fc84a03acb323b2a7e6aecb9ee2d9c7e86d07daaa6d01679993",
+      "transcript_core_def": "streebog256(HELLO || CHALLENGE || ct)",
+      "kdf_def": "streebog512(ss || transcript_core) -> enc_key[0:32], mac_key[32:64]",
+      "mac_i_def": "streebog256(mac_key || 'PQBC-MAC-I' || HELLO || CHALLENGE || ct)",
+      "mac_r_def": "streebog256(mac_key || 'PQBC-MAC-R' || HELLO || CHALLENGE || ct || mac_i)",
+      "transcript_streebog256": "a6e6afecaf1c63b38b2f1a5b69499b3cfb6d63452f3fc0ad2d82e4c19efcc565",
+      "enc_key_hex": "1a76d8d0b385587f681350e241d01e82c2becbb2f59a7ea8043033072f5851d7",
+      "mac_key_hex": "6bf86652aec791328f6ad0fc73f5b29b634e4fc33664d63835f9c856422a1807",
+      "mac_i_hex": "e9578ed658b0f2d7757bd17a67d00c418ef696590bb068f1175b2d7b1bcc0eb3",
+      "mac_r_hex": "707db69fb730bf6611a7790a4bb115fc4e4452590e6164b3e905755e1b41ed74"
+    },
+    "transport": {
+      "frame": "le32(len) le64(seq) ciphertext mac",
+      "ks_def": "streebog256(enc_key || 'PQCS' || le64(seq) || le32(chunk)) per 32B",
+      "mac_def": "streebog256(mac_key || 'PQCF' || le64(seq) || ciphertext)",
+      "seq": 1,
+      "payload_len": 64,
+      "payload_def": "wbuf[i]=(i*7+0x3c)&0xff (canonical qtafs probe page)",
+      "ciphertext_streebog256": "2113bb8b7141e1142504763514713ed98f3e78105a64f8b7a7d1ffd0d63a839d",
+      "mac_streebog256": "b140bda8779bb7b9bfdadb41f4c8127687c436c4f84c0398fc8203b50bd44350",
+      "expect_tamper_reject": true
+    }
+  },
+  "schema": "qtafs-golden/1"
+}

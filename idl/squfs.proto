@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0
+// SQUFS gRPC service contract (Stage 5, task c) — proto3, package squfs.v1.
+// This IDL is the canonical cross-process contract of the squfs manager; the
+// toolchain container has no protobuf/grpc dependency (see ADR-121, sec. gRPC),
+// so the runtime side is fixed by the checked-in codegen stub
+// (include/squfs_grpc_stub.h + src/squfs_grpc_stub.cpp): hand-maintained
+// message structs and a service interface that mirror this file 1:1. When a
+// protoc toolchain becomes available, generated code must replace the stub
+// without changing this file.
+syntax = "proto3";
+
+package squfs.v1;
+
+// Volume lifecycle and data services over CLI semantics (mkimg/verify/
+// snapshot/probe/teleport/rep) — the gRPC twin of the REST /v1 surface.
+service SqufsManager {
+  rpc MkVolume(MkVolumeRequest) returns (MkVolumeResponse);
+  rpc VerifyVolume(VerifyVolumeRequest) returns (VerifyVolumeResponse);
+  rpc ListSnapshots(ListSnapshotsRequest) returns (ListSnapshotsResponse);
+  rpc CreateSnapshot(SnapshotRequest) returns (SnapshotResponse);
+  rpc DeleteSnapshot(SnapshotRequest) returns (SnapshotResponse);
+  rpc RollbackSnapshot(SnapshotRequest) returns (SnapshotResponse);
+  rpc Probe(ProbeRequest) returns (ProbeResponse);
+  rpc TeleportExport(TeleportRequest) returns (TeleportResponse);
+  rpc TeleportImport(TeleportRequest) returns (TeleportResponse);
+  rpc RepStatus(RepStatusRequest) returns (RepStatusResponse);
+}
+
+message MkVolumeRequest {
+  string name = 1;    // volume name (file <root>/<name>.img on the server)
+  uint64 size_bytes = 2;
+  string label = 3;
+}
+
+message MkVolumeResponse {
+  bool ok = 1;
+  uint32 quantum_bytes = 2;
+  uint32 extent_bytes = 3;
+  string error = 4;
+}
+
+message VerifyVolumeRequest {
+  string name = 1;
+}
+
+message VerifyVolumeResponse {
+  bool ok = 1;
+  bool root_ok = 2;
+  uint64 total_bytes = 3;
+  uint32 meta_errors = 4;
+  string error = 5;
+}
+
+message ListSnapshotsRequest {
+  string volume = 1;
+}
+
+message SnapshotRecord {
+  string name = 1;
+  uint64 created_unix = 2;
+  uint64 wal_epoch = 3;
+}
+
+message ListSnapshotsResponse {
+  bool ok = 1;
+  repeated SnapshotRecord snapshots = 2;
+  string error = 3;
+}
+
+message SnapshotRequest {
+  string volume = 1;
+  string name = 2;
+}
+
+message SnapshotResponse {
+  bool ok = 1;
+  string error = 2;
+}
+
+message ProbeRequest {
+  string volume = 1;  // empty + system=true -> host scan
+  bool system = 2;
+}
+
+message ProbeResponse {
+  bool ok = 1;
+  string probe_json = 2; // squfs-probe/1 document
+  string error = 3;
+}
+
+message TeleportRequest {
+  string volume = 1;
+  string manifest_b64 = 2; // export: empty; import: SQMTEL01 stream (base64)
+  string cas_b64 = 3;      // import: CAS payload bundle (base64 JSON array)
+}
+
+message TeleportResponse {
+  bool ok = 1;
+  string manifest_b64 = 2;
+  string cas_b64 = 3;
+  string digest_hex = 4;
+  uint64 files = 5;
+  string error = 6;
+}
+
+message RepStatusRequest {}
+
+message RepNodeMsg {
+  uint32 id = 1;
+  string plane = 2; // "A" | "B" | "Observer"
+  string addr = 3;
+}
+
+message RepStatusResponse {
+  bool ok = 1;
+  bool configured = 2;
+  uint32 size = 3;
+  uint32 quorum = 4;
+  uint64 membership_epoch = 5;
+  repeated RepNodeMsg members = 6;
+  string error = 7;
+}

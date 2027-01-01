@@ -1,0 +1,23 @@
+# CHANGELOG SQUFS 1.0.0
+
+- **Дата релиза:** 2026-12-31
+- **Релизная линия:** squfs-autonomous-r2-r6 + merge stage7 (ветка squfs-autonomous-stage7, 22 коммита)
+- **Волна:** SQUFS-REL-2026-12-31 (КУЗНЕЦ, devpc000; нагрузка ai.lan)
+- **Гейты (ADR-2026-12-30-001, волна В4):**
+  - unit-gate 56/56 (базовый канон В4 — 54/54; +2 новых бинарных гейта волны release-audit: test_grpc_e2e, test_domguard). Факт первого прогона: PASS=55 FAIL=1 — test_bench убит по таймауту после 55 минут спин-livelock dring-pipeline под экстремальной контенцией хоста (флот 16 ВМ + сборка KASAN-ядра, NUMA0); перепрогон test_bench на выделенных ядрах NUMA1: **PASS** (CANON-GATE plain_write=1043.5 / plain_read=2260.5 / dring_write=1070.8 / dring_read=1922.9 МБ/с, цель ≥46). Флак занесён в открытые пункты (класс известного флейка «лесенка 256»).
+  - TSan 10/10, findings=0 (контур ADR-117: setarch -R, seccomp=unconfined).
+  - kmod 5/5 (одноразовая KASAN/UBSAN/lockdep ВМ, 6.1.176-qnex-debug, 2 загрузки с SysRq-ресетом): QMEM_KMOD_DIFF_PASS, QMEM_KMOD_LIFECYCLE_PASS (НХ-022 lifecycle: MAPPING→ACTIVE→HEAL→TEARDOWN + QUARANTINED), 10x rmmod/insmod cycles clean, QNEX_DMESG_CLEAN, QNEX_QMEM_VM_TESTS_PASS; FULL-SERIAL-LOG-CLEAN (0 KASAN/UBSAN/lockdep/BUG/Oops/WARNING).
+  - NASM-DIFF PASS, 23034 вектора (CPU-эталон ↔ NASM-диспетчер).
+  - Self-test QNEX OS 21/21 PASS на ISO qnex-os-v0.12.1-evo-squfs (перепроверка волной SQUFS-REL; лог /mnt/array/qnex/squfs-rel-logs/evo-smoke-rel-selftest.log).
+  - Матрица 512×3×3×N: модель принята (agent-16): W=128→N=36, W=256→N=18, W=384→N=12 волн (4608 прогонов ВМ); пилот 16/16 гостей жив. Полное исполнение — открытый пункт.
+- **Норма 46 МБ/с (вердикт в16 за Повелителем, общий приказ):** принята **с оговоркой** — норма понимается как канон-агрегат полигона (it13: 75.3 МБ/с ≥46, 0 ошибок, --verify); Contour A давал 38–43 МБ/с. Переизмерение на выделенном контуре — открытый пункт релиза.
+- **Состав 1.0.0** (относительно базы r2-r6 @98fc073, включено merge stage7):
+  - Реальный gRPC SqufsManager (ADR-123 ACCEPTED): protoc 3.21.12 + grpc++ 1.51.1, unix-socket/TCP, squfs-grpcd, test_grpc_e2e (10 rpc, rep-кворум 2N+1, teleport с digest-контролем, fan-in 5×, cross-check стаб↔protobuf).
+  - CSI: рабочий ControllerPublish/Unpublish (attachment-буккипинг), NodeGetVolumeStats; E2E kubelet-цикл в test_csi.
+  - DomainGuardFs: enforcement доменов в data path NFS/SMB (-EACCES, аудит-граф), E2E-фазы test_nfsd/test_smbd; фикс DomainId::name() (ведущий NUL).
+  - Метрики fail-open (squfs_failopen_*) на /metrics; tiering recall через таргеты (E2E NFS/SMB); LLM-policy детерминизм (побайтовые аудит-трейлы).
+  - Приёмка ЭТАПА 7 полигона (SQUFS-POLYGON-report; it13 75.3 МБ/с; ФАЗА 4 DONE: kernel-NFS 170.7 vs squfs-nfsd 146.3 МБ/с seq; random 4K статистически идентичны).
+- **Не включено в 1.0.0 (по умолчанию; решение за ШТУРМАНОМ):**
+  - D1 (флот, agent-16): `squfs write` отвергает offset < 1 MiB (EINVAL) — поведение штатное (data floor SQUFS_DATA_OFFSET), недокументировано. Предложение фикса (usage-документирование) — ветка fleet-fixes-D1-D2-proposal, НЕ в релизе.
+  - D2 (флот, agent-16): snapshot/rollback → EIO после 2-й эпохи write+sync (откат метаданных корректен, откат данных квантов не происходит — по дизайну или дефект, требует решения АРХИТЕКТОРА). На эво-контур.
+- **Открытые пункты релиза:** переизмерение нормы 46 МБ/с на выделенном контуре; флак test_bench (dring spin-livelock под контенцией); полная матрица 512×3×3×N; D1/D2 (см. выше); gRPC build-образ канон-запрос (RELEASE-CANON-GAP-grpc: вариант A ратифицировать toolchain, вариант B — стаб; принят реальный сервер).
